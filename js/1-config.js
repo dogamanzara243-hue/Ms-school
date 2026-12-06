@@ -1,144 +1,113 @@
 // =========================================================
-// 1. TEMEL AYARLAR, GLOBAL DURUM VE ORTAK YARDIMCILAR
+// 1. TEMEL YAPILANDIRMA VE YARDIMCI FONKSİYONLAR
 // =========================================================
 
-const DEFAULT_SB_URL = 'https://ihcsdndxmxafafdqkpap.supabase.co';
-const DEFAULT_SB_KEY = 'sb_publishable_yOYQ53T5tj9mY9ScnpHCGQ_6Pv-m0tV';
-const DEFAULT_ADMIN_PASS = '194639bbb';
+const DEFAULT_SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+
+// Sadece izinli sicil/T.C. numaralarının girişine izin vermek için true yapın
 const REQUIRE_ALLOWLIST = true;
 
-const TG_BOT_TOKEN = '9238868792:AAEpLAt6GUgBhkQazWEnjKyo_Ews1bcnchY';
-const TG_CHAT_ID = '6080654699';
-
-// Global uygulama durumları
 let sb = null;
 let courses = [];
 let categories = [];
-let selectedCategory = 'ALL';
 let currentCourse = null;
 let currentLessons = [];
-let currentQuiz = [];
-let currentLesson = null;
+let currentLessonIndex = 0;
 let currentProgress = null;
-let adminUnlocked = sessionStorage.getItem('msa_admin_ok') === '1';
+let adminUnlocked = false;
+
 let student = JSON.parse(localStorage.getItem('msa_student') || 'null');
-let latestTrackingRows = [];
 
-// YouTube oynatıcı durumları
-let ytPlayer = null;
-let ytApiReady = false;
-let pendingYtVideoId = null;
-let ytMonitorTimer = null;
-let maxWatchedSec = 0;
-let videoFinished = false;
-let currentLessonAlreadyDone = false;
-let currentQuotaLeft = 0;
-let autoCompletingLesson = false;
-
-function getSbCredentials() {
-  return {
-    url: (DEFAULT_SB_URL || localStorage.getItem('sb_url') || '').trim(),
-    key: (DEFAULT_SB_KEY || localStorage.getItem('sb_key') || '').trim()
-  };
+function getSavedSupabaseConfig() {
+  const url = (localStorage.getItem('msa_sb_url') || DEFAULT_SUPABASE_URL || '').trim();
+  const key = (localStorage.getItem('msa_sb_key') || DEFAULT_SUPABASE_ANON_KEY || '').trim();
+  return { url, key };
 }
 
-function initSupabase() {
-  const { url, key } = getSbCredentials();
-  if (url && key && window.supabase) {
+function initSupabaseClient() {
+  const { url, key } = getSavedSupabaseConfig();
+  if (window.supabase && url && key && !url.includes('YOUR-PROJECT')) {
     sb = window.supabase.createClient(url, key);
-    if (DEFAULT_SB_URL && DEFAULT_SB_KEY) {
-      document.getElementById('btn-sb-config')?.classList.add('hidden');
-    }
-    return true;
-  }
-  return false;
-}
-
-function openConfigModal() {
-  document.getElementById('cfg-url').value = localStorage.getItem('sb_url') || '';
-  document.getElementById('cfg-key').value = localStorage.getItem('sb_key') || '';
-  document.getElementById('config-modal').classList.remove('hidden');
-}
-
-function closeConfigModal() {
-  document.getElementById('config-modal').classList.add('hidden');
-}
-
-function saveSupabaseConfig(e) {
-  e.preventDefault();
-  localStorage.setItem('sb_url', document.getElementById('cfg-url').value.trim());
-  localStorage.setItem('sb_key', document.getElementById('cfg-key').value.trim());
-  closeConfigModal();
-  if (initSupabase()) {
-    showToast('Bağlantı kaydedildi!');
-    if (typeof loadPublicAds === 'function') loadPublicAds();
-    if (typeof loadCategoriesAndCourses === 'function') loadCategoriesAndCourses();
+  } else {
+    sb = null;
   }
 }
 
-function updateTelegramStatusLabel() {
+function normalizeSicil(val) {
+  return String(val ?? '').trim().toUpperCase();
+}
+
+function todayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeJs(str) {
+  return String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '');
+}
+
+function showToast(message, isError = false) {
+  const box = document.getElementById('toast-box');
+  if (!box) return;
+  box.textContent = message;
+  box.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm font-semibold ${
+    isError ? 'bg-red-700 text-white' : 'bg-slate-900 text-white'
+  }`;
+  box.classList.remove('hidden');
+
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => {
+    box.classList.add('hidden');
+  }, 4000);
+}
+
+function isTelegramConfigured() {
+  return Boolean(sb);
+}
+
+function renderTelegramStatus() {
   const el = document.getElementById('tg-status-label');
   if (!el) return;
-  if (TG_BOT_TOKEN && TG_CHAT_ID) {
-    el.textContent = 'Aktif (Telegram Botuna Bağlı)';
+  if (sb) {
+    el.textContent = 'Aktif (Supabase Edge Function)';
     el.className = 'font-bold text-emerald-700';
   } else {
-    el.textContent = 'Yapılandırılmamış (TG_BOT_TOKEN / TG_CHAT_ID girin)';
+    el.textContent = 'Bağlantı Bekleniyor';
     el.className = 'font-bold text-amber-700';
   }
 }
 
-async function notifyTelegram(message) {
-  if (!TG_BOT_TOKEN || !TG_CHAT_ID) return false;
+async function notifyTelegram(text) {
+  if (!sb || !text) return false;
   try {
-    const res = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: TG_CHAT_ID, text: message })
+    const { data, error } = await sb.functions.invoke('notify-telegram', {
+      body: { text }
     });
-    return res.ok;
-  } catch (_) {
+    if (error) {
+      console.warn('Telegram Edge Function hatası:', error.message);
+      return false;
+    }
+    return Boolean(data?.ok);
+  } catch (err) {
+    console.warn('Telegram bildirimi gönderilemedi:', err);
     return false;
   }
-}
-
-function showToast(msg, isError = false) {
-  const box = document.getElementById('toast-box');
-  if (!box) return;
-  box.textContent = msg;
-  box.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm font-semibold border ${
-    isError ? 'bg-red-900 text-white border-red-700' : 'bg-slate-900 text-white border-slate-700'
-  }`;
-  box.classList.remove('hidden');
-  clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
-}
-
-function normalizeSicil(val) {
-  return String(val || '').trim().toUpperCase();
-}
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function formatDateTR(d) {
-  if (!d) return '';
-  const parts = String(d).slice(0, 10).split('-');
-  if (parts.length !== 3) return d;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, m => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  }[m]));
-}
-
-function escapeJs(str) {
-  return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
