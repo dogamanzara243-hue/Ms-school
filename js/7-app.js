@@ -1,24 +1,98 @@
 // =========================================================
-// 7. UYGULAMA BAŞLATMA, NAVİGASYON VE YARDIMCI FONKSİYONLAR
+// 7. GÖRÜNÜM YÖNETİMİ, BAŞLANGIÇ VE BAĞLANTI AYARLARI
 // =========================================================
 
-function switchTab(tabName) {
-  if (tabName === 'admin' && !adminUnlocked) {
+let activeView = 'home';
+
+function updateSeoMeta(viewName) {
+  const titles = {
+    home: 'Ms-Academia | Çevrimiçi Eğitim, Katılım Belgesi ve Sertifika Portalı',
+    courses: 'Eğitimler | Ms-Academia Portalı',
+    categories: 'Eğitim Kategorileri | Ms-Academia Portalı',
+    'my-certs': 'Belgelerim | Ms-Academia Portalı',
+    verify: 'Belge Doğrulama | Ms-Academia Portalı',
+    contact: 'İletişim ve Başvuru | Ms-Academia Portalı',
+    admin: 'Yönetici Paneli | Ms-Academia Portalı'
+  };
+  document.title = titles[viewName] || titles.home;
+}
+
+function navigateView(viewName) {
+  if (viewName === 'admin' && !adminUnlocked) {
     openAdminAccess();
     return;
   }
 
-  ['catalog', 'my-certs', 'verify', 'contact', 'admin'].forEach(t => {
-    document.getElementById(`tab-${t}`)?.classList.add('hidden');
-  });
-  document.getElementById(`tab-${tabName}`)?.classList.remove('hidden');
+  activeView = viewName;
+  updateSeoMeta(viewName);
 
-  if (tabName === 'my-certs' && typeof loadMyCertificates === 'function') loadMyCertificates();
-  if (tabName === 'contact' && typeof prefillContactFormFromStudent === 'function') prefillContactFormFromStudent();
-  if (tabName === 'admin') {
-    if (typeof populateAdminCategories === 'function') populateAdminCategories();
+  const heroEl = document.getElementById('home-hero');
+  const seoInfoEl = document.getElementById('home-seo-info');
+  const catalogSec = document.getElementById('tab-catalog');
+  const catFilterBar = document.getElementById('category-filter-bar');
+  const coursesGrid = document.getElementById('courses-grid');
+  const detailPanel = document.getElementById('course-detail-panel');
+  const classroomPanel = document.getElementById('classroom-panel');
+  const myCertsSec = document.getElementById('tab-my-certs');
+  const verifySec = document.getElementById('tab-verify');
+  const contactSec = document.getElementById('tab-contact');
+  const adminSec = document.getElementById('tab-admin');
+
+  if (typeof stopVideoTracker === 'function') {
+    stopVideoTracker();
+  }
+
+  heroEl?.classList.toggle('hidden', viewName !== 'home');
+  seoInfoEl?.classList.toggle('hidden', viewName !== 'home');
+
+  const showCatalog = (viewName === 'home' || viewName === 'courses' || viewName === 'categories');
+  catalogSec?.classList.toggle('hidden', !showCatalog);
+
+  myCertsSec?.classList.toggle('hidden', viewName !== 'my-certs');
+  verifySec?.classList.toggle('hidden', viewName !== 'verify');
+  contactSec?.classList.toggle('hidden', viewName !== 'contact');
+  adminSec?.classList.toggle('hidden', viewName !== 'admin');
+
+  if (showCatalog) {
+    if (viewName === 'categories') {
+      catFilterBar?.classList.remove('hidden');
+      detailPanel?.classList.add('hidden');
+      classroomPanel?.classList.add('hidden');
+      coursesGrid?.classList.remove('hidden');
+    } else if (viewName === 'courses') {
+      catFilterBar?.classList.add('hidden');
+      if (selectedCategory !== 'ALL') {
+        selectedCategory = 'ALL';
+      }
+      detailPanel?.classList.add('hidden');
+      classroomPanel?.classList.add('hidden');
+      coursesGrid?.classList.remove('hidden');
+    } else {
+      catFilterBar?.classList.add('hidden');
+      if (!currentCourse) {
+        detailPanel?.classList.add('hidden');
+        classroomPanel?.classList.add('hidden');
+        coursesGrid?.classList.remove('hidden');
+      }
+    }
+    if (typeof renderCategoryChips === 'function') renderCategoryChips();
+    if (typeof renderCoursesGrid === 'function') renderCoursesGrid();
+  }
+
+  if (viewName === 'my-certs' && typeof loadMyCertificates === 'function') {
+    loadMyCertificates();
+  }
+
+  if (viewName === 'contact') {
+    if (typeof prefillContactFormFromStudent === 'function') prefillContactFormFromStudent();
+    if (typeof renderTelegramStatus === 'function') renderTelegramStatus();
+  }
+
+  if (viewName === 'admin' && adminUnlocked) {
+    if (typeof syncAdLayoutControls === 'function') syncAdLayoutControls();
     if (typeof loadSupportMessages === 'function') loadSupportMessages();
     if (typeof loadAdsAdmin === 'function') loadAdsAdmin();
+    if (typeof populateAdminCategories === 'function') populateAdminCategories();
     if (typeof loadFaqs === 'function') loadFaqs();
     if (typeof loadAllowedStudents === 'function') loadAllowedStudents();
     if (typeof populateAdminCourseSelects === 'function') populateAdminCourseSelects();
@@ -26,89 +100,68 @@ function switchTab(tabName) {
   }
 }
 
-async function navigateView(viewName) {
-  const hero = document.getElementById('home-hero');
-  const seoInfo = document.getElementById('home-seo-info');
-  const filterBar = document.getElementById('category-filter-bar');
+function openConfigModal() {
+  const cfg = getSavedSupabaseConfig();
+  document.getElementById('cfg-url').value = cfg.url || '';
+  document.getElementById('cfg-key').value = cfg.key || '';
+  document.getElementById('config-modal')?.classList.remove('hidden');
+}
 
-  if (viewName === 'home') {
-    hero?.classList.remove('hidden');
-    seoInfo?.classList.remove('hidden');
-    filterBar?.classList.add('hidden');
-    selectedCategory = 'ALL';
-    if (typeof closeCourseDetail === 'function') closeCourseDetail();
-    switchTab('catalog');
-    await loadCategoriesAndCourses();
-    if (typeof renderPublicCustomFaqs === 'function') renderPublicCustomFaqs();
-    return;
+function closeConfigModal() {
+  document.getElementById('config-modal')?.classList.add('hidden');
+}
+
+async function saveSupabaseConfig(e) {
+  e.preventDefault();
+  const url = document.getElementById('cfg-url').value.trim();
+  const key = document.getElementById('cfg-key').value.trim();
+  if (!url || !key) return showToast('URL ve anon key zorunludur.', true);
+
+  localStorage.setItem('msa_sb_url', url);
+  localStorage.setItem('msa_sb_key', key);
+  initSupabaseClient();
+  closeConfigModal();
+  showToast('Supabase bağlantı ayarları kaydedildi.');
+
+  await bootstrapAppData();
+}
+
+async function bootstrapAppData() {
+  if (typeof renderStudentBanner === 'function') renderStudentBanner();
+  if (typeof prefillContactFormFromStudent === 'function') prefillContactFormFromStudent();
+  if (typeof renderTelegramStatus === 'function') renderTelegramStatus();
+  if (typeof syncAdLayoutControls === 'function') syncAdLayoutControls();
+
+  if (sb && typeof verifyStudentStillAllowed === 'function') {
+    await verifyStudentStillAllowed();
   }
 
-  hero?.classList.add('hidden');
-  seoInfo?.classList.add('hidden');
-
-  if (viewName === 'courses') {
-    filterBar?.classList.add('hidden');
-    selectedCategory = 'ALL';
-    if (typeof closeCourseDetail === 'function') closeCourseDetail();
-    switchTab('catalog');
-    await loadCategoriesAndCourses();
-    return;
+  if (typeof loadFaqs === 'function') {
+    await loadFaqs();
   }
 
-  if (viewName === 'categories') {
-    filterBar?.classList.remove('hidden');
-    if (typeof closeCourseDetail === 'function') closeCourseDetail();
-    switchTab('catalog');
+  if (typeof loadCategoriesAndCourses === 'function') {
     await loadCategoriesAndCourses();
-    return;
   }
 
-  switchTab(viewName);
-}
-
-function showToast(msg, isError = false) {
-  const box = document.getElementById('toast-box');
-  if (!box) return;
-  box.textContent = msg;
-  box.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm font-semibold ${
-    isError ? 'bg-red-700 text-white' : 'bg-slate-900 text-white'
-  }`;
-  box.classList.remove('hidden');
-  clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(() => box.classList.add('hidden'), 3600);
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-function escapeJs(str) {
-  return String(str ?? '').replaceAll('\\', '\\\\').replaceAll("'", "\\'");
-}
-
-function initApp() {
-  initSupabase();
+  if (typeof loadPublicAds === 'function') {
+    await loadPublicAds();
+  }
 
   const urlParams = new URLSearchParams(window.location.search);
-  const belgeParam = urlParams.get('belge');
-
-  renderStudentBanner();
-  updateTelegramStatusLabel();
-  if (typeof syncAdLayoutControls === 'function') syncAdLayoutControls();
-  if (typeof loadPublicAds === 'function') loadPublicAds();
-  if (typeof loadFaqs === 'function') loadFaqs();
-
-  loadCategoriesAndCourses().then(async () => {
-    await verifyStudentStillAllowed();
-    if (belgeParam && typeof verifyCertificateByCode === 'function') {
-      verifyCertificateByCode(belgeParam);
+  const certParam = (urlParams.get('cert') || '').trim();
+  if (certParam) {
+    navigateView('verify');
+    if (typeof verifyCertificate === 'function') {
+      verifyCertificate(null, certParam);
     }
-  });
+  }
 }
 
-document.addEventListener('DOMContentLoaded', initApp);
+document.addEventListener('DOMContentLoaded', async () => {
+  initSupabaseClient();
+  await bootstrapAppData();
+  if (!new URLSearchParams(window.location.search).get('cert')) {
+    navigateView('home');
+  }
+});
