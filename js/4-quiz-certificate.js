@@ -162,9 +162,12 @@ async function submitQuiz(e) {
     issuedCert = savedCert || certPayload;
 
     if (typeof notifyTelegram === 'function') {
-      await notifyTelegram(
+      const sent = await notifyTelegram(
         `🎓 Yeni Belge Oluşturuldu\n• Katılımcı: ${certPayload.full_name} (${certPayload.sicil_no})\n• Eğitim: ${certPayload.course_title}\n• Belge Türü: ${certPayload.doc_type}\n• Puan: %${score}\n• Belge No: ${certPayload.certificate_no}`
       );
+      if (!sent && typeof isTelegramConfigured === 'function' && isTelegramConfigured()) {
+        showToast('Belge oluşturuldu ancak Telegram bildirimi gönderilmedi, botunuzu kontrol edin.', true);
+      }
     }
   }
 
@@ -429,4 +432,4 @@ async function verifyCertificate(e, presetCertNo = '') {
         </div>
       </div>`;
   }
-}
+      }
