@@ -1,140 +1,131 @@
 // =========================================================
-// 3. KATEGORİLER, EĞİTİMLER (SİVİL / KURUMSAL) VE DERS ODASI
+// 3. KATALOG, SİVİL/KURUMSAL ERİŞİM VE DERS ODASI
 // =========================================================
 
 let selectedCategory = 'ALL';
-let activeLessonId = null;
-let lessonTickTimer = null;
-let lessonElapsedSeconds = 0;
-let requiredLessonSeconds = 15;
-let videoCompletionTriggered = false;
+let currentQuiz = [];
+let currentLesson = null;
+let lessonTimerInterval = null;
+let lessonElapsedSec = 0;
 
-function getAudienceBadgeInfo(audienceType) {
-  const type = String(audienceType || 'all').toLowerCase();
-  if (type === 'corporate') {
-    return {
-      label: 'Kurumsal (Sicil)',
-      shortTag: 'KURUMSAL',
-      badgeClass: 'bg-indigo-100 text-indigo-900 border border-indigo-200'
-    };
+function getAudienceMeta(audienceType) {
+  switch (audienceType) {
+    case 'civil':
+      return {
+        label: 'Sivil (T.C.)',
+        badgeClass: 'bg-sky-100 text-sky-900 border border-sky-200'
+      };
+    case 'corporate':
+      return {
+        label: 'Kurumsal (Sicil)',
+        badgeClass: 'bg-indigo-100 text-indigo-900 border border-indigo-200'
+      };
+    default:
+      return {
+        label: 'Herkese Açık',
+        badgeClass: 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+      };
   }
-  if (type === 'civil') {
-    return {
-      label: 'Sivil (T.C.)',
-      shortTag: 'SİVİL',
-      badgeClass: 'bg-emerald-100 text-emerald-900 border border-emerald-200'
-    };
-  }
-  return {
-    label: 'Herkese Açık',
-    shortTag: 'HERKESE AÇIK',
-    badgeClass: 'bg-slate-100 text-slate-800 border border-slate-200'
-  };
 }
 
-function canStudentAccessCourse(course) {
-  const type = String(course?.audience_type || 'all').toLowerCase();
-  if (type === 'all') {
+function checkCourseAudienceAccess(course) {
+  const audience = course?.audience_type || 'all';
+  if (audience === 'all') {
     return { allowed: true, reason: '' };
   }
   if (!student) {
     return {
       allowed: false,
-      reason: type === 'corporate'
-        ? 'Bu eğitim yalnızca kurumsal (Sicil No ile giriş yapan) kullanıcılara açıktır.'
-        : 'Bu eğitim yalnızca sivil (11 haneli T.C. Kimlik No ile giriş yapan) katılımcılara açıktır.'
+      reason: audience === 'civil'
+        ? 'Bu eğitim Sivil (T.C. Kimlik No) katılımcılara özeldir. Devam etmek için lütfen giriş yapın.'
+        : 'Bu eğitim Kurumsal (Sicil No) kullanıcılarına özeldir. Devam etmek için lütfen giriş yapın.'
     };
   }
 
-  const loginType = student.login_type || (student.is_civil ? 'civil' : 'corporate');
-  if (type === 'corporate' && loginType !== 'corporate') {
+  const userType = student.login_type || (student.is_civil ? 'civil' : 'corporate');
+  if (audience === 'civil' && userType !== 'civil') {
     return {
       allowed: false,
-      reason: 'Bu eğitim yalnızca kurumsal (Sicil No) giriş yapan kullanıcılar içindir. Sivil (T.C.) hesapla açılamaz.'
+      reason: 'Bu eğitim yalnızca Sivil (T.C. Kimlik No) oturumu ile açılabilir.'
     };
   }
-  if (type === 'civil' && loginType !== 'civil') {
+  if (audience === 'corporate' && userType !== 'corporate') {
     return {
       allowed: false,
-      reason: 'Bu eğitim yalnızca sivil (T.C. Kimlik No) giriş yapan katılımcılar içindir. Kurumsal (Sicil) hesapla açılamaz.'
+      reason: 'Bu eğitim yalnızca Kurumsal (Sicil No) oturumu ile açılabilir.'
     };
   }
   return { allowed: true, reason: '' };
 }
 
 async function loadCategoriesAndCourses() {
-  const grid = document.getElementById('courses-grid');
-  if (!sb) {
-    courses = [];
-    categories = [];
+  if (!sb && !initSupabaseClient()) return;
+
+  try {
+    const [catRes, courseRes] = await Promise.all([
+      sb.from('categories').select('*').order('name', { ascending: true }),
+      sb.from('courses').select('*').order('created_at', { ascending: false })
+    ]);
+
+    if (catRes.error) throw catRes.error;
+    if (courseRes.error) throw courseRes.error;
+
+    categories = catRes.data || [];
+    courses = courseRes.data || [];
+
     renderCategoryChips();
-    if (grid) {
-      grid.innerHTML = `
-        <div class="col-span-full bg-amber-50 border border-amber-200 rounded-2xl p-6 text-sm text-amber-950">
-          <strong>Supabase bağlantısı bekleniyor:</strong> Eğitimlerin listelenmesi için üstteki <strong>Bağlantı</strong> penceresinden Supabase URL ve anahtarını kaydedin.
-        </div>`;
+    renderCourses();
+    if (typeof populateAdminCourseSelects === 'function') {
+      populateAdminCourseSelects();
     }
-    return;
+  } catch (err) {
+    console.error('Kategori ve eğitim yükleme hatası:', err);
+    showToast('Eğitim kataloğu yüklenirken hata oluştu.', true);
   }
-
-  const [{ data: catData, error: catErr }, { data: crsData, error: crsErr }] = await Promise.all([
-    sb.from('categories').select('*').order('name', { ascending: true }),
-    sb.from('courses').select('*').order('created_at', { ascending: false })
-  ]);
-
-  if (catErr || crsErr) {
-    console.error('Katalog yükleme hatası:', catErr || crsErr);
-    if (grid) {
-      grid.innerHTML = `
-        <div class="col-span-full bg-red-50 border border-red-200 rounded-2xl p-6 text-sm text-red-900">
-          Eğitimler yüklenirken hata oluştu: ${escapeHtml((crsErr || catErr).message)}
-        </div>`;
-    }
-    return;
-  }
-
-  categories = catData || [];
-  courses = crsData || [];
-
-  renderCategoryChips();
-  renderCoursesGrid();
 }
 
 function renderCategoryChips() {
-  const container = document.getElementById('category-chips');
-  if (!container) return;
+  const bar = document.getElementById('category-filter-bar');
+  const wrap = document.getElementById('category-chips');
+  if (!bar || !wrap) return;
 
-  const names = new Set(['Genel']);
-  categories.forEach(c => { if (c.name) names.add(c.name); });
-  courses.forEach(c => { if (c.category) names.add(c.category); });
+  const uniqueNames = Array.from(new Set([
+    ...categories.map(c => c.name),
+    ...courses.map(c => c.category || 'Genel')
+  ].filter(Boolean)));
 
-  const allList = ['ALL', ...Array.from(names)];
-  container.innerHTML = allList.map(cat => {
-    const active = selectedCategory === cat;
-    const label = cat === 'ALL' ? 'Tüm Kategoriler' : cat;
-    return `
-      <button type="button" onclick="selectCategory('${escapeJs(cat)}')"
-        class="px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-          active ? 'bg-blue-900 text-white shadow' : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
-        }">
-        ${escapeHtml(label)}
-      </button>`;
+  if (!uniqueNames.length && !courses.length) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  const allBtn = `<button type="button" onclick="selectCategoryFilter('ALL')" class="px-3 py-1.5 rounded-full text-xs font-bold transition ${
+    selectedCategory === 'ALL' ? 'bg-blue-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+  }">Tümü (${courses.length})</button>`;
+
+  const catBtns = uniqueNames.map(name => {
+    const count = courses.filter(c => (c.category || 'Genel') === name).length;
+    const active = selectedCategory === name;
+    return `<button type="button" onclick="selectCategoryFilter('${escapeJs(name)}')" class="px-3 py-1.5 rounded-full text-xs font-bold transition ${
+      active ? 'bg-blue-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+    }">${escapeHtml(name)} (${count})</button>`;
   }).join('');
+
+  wrap.innerHTML = allBtn + catBtns;
 }
 
-function selectCategory(cat) {
-  selectedCategory = cat;
+function selectCategoryFilter(catName) {
+  selectedCategory = catName || 'ALL';
   renderCategoryChips();
-  renderCoursesGrid();
+  renderCourses();
 }
 
 function resetCategoryFilter() {
-  selectedCategory = 'ALL';
-  renderCategoryChips();
-  renderCoursesGrid();
+  selectCategoryFilter('ALL');
 }
 
-function renderCoursesGrid() {
+function renderCourses() {
   const grid = document.getElementById('courses-grid');
   if (!grid) return;
 
@@ -143,185 +134,171 @@ function renderCoursesGrid() {
     : courses.filter(c => (c.category || 'Genel') === selectedCategory);
 
   if (!filtered.length) {
-    grid.innerHTML = `
-      <div class="col-span-full bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
-        <div class="font-bold text-slate-800">Henüz yayınlanmış eğitim bulunmuyor.</div>
-        <p class="text-xs text-slate-500">Yönetici Paneli üzerinden yeni eğitim ekleyebilir veya Supabase'deki <code>courses</code> tablosunu kontrol edebilirsiniz.</p>
-      </div>`;
+    grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+      Bu kategoride henüz yayınlanmış eğitim bulunmuyor.
+    </div>`;
     return;
   }
 
-  grid.innerHTML = filtered.map(c => {
-    const badge = getAudienceBadgeInfo(c.audience_type);
-    const access = canStudentAccessCourse(c);
-    const cover = c.cover_image_url
-      ? `<img src="${escapeHtml(c.cover_image_url)}" alt="${escapeHtml(c.title)}" class="w-full h-40 object-cover rounded-xl mb-3" />`
-      : `<div class="w-full h-40 rounded-xl mb-3 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 flex items-center justify-center text-white/90 text-3xl">
-           <i class="fa-solid fa-graduation-cap"></i>
-         </div>`;
+  grid.innerHTML = filtered.map(course => {
+    const aud = getAudienceMeta(course.audience_type);
+    const access = checkCourseAudienceAccess(course);
+    const coverHtml = course.cover_image_url
+      ? `<img src="${escapeHtml(course.cover_image_url)}" alt="${escapeHtml(course.title)}" class="w-full h-44 object-cover" />`
+      : `<div class="w-full h-44 bg-gradient-to-br from-slate-800 to-blue-950 flex items-center justify-center text-white/80 text-xs font-bold tracking-wider uppercase">Ms-school Eğitim</div>`;
 
     return `
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+      <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between">
         <div>
-          ${cover}
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-900">${escapeHtml(c.category || 'Genel')}</span>
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badge.badgeClass}">${escapeHtml(badge.label)}</span>
+          ${coverHtml}
+          <div class="p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-500">${escapeHtml(course.category || 'Genel')}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${aud.badgeClass}">${escapeHtml(aud.label)}</span>
+            </div>
+            <h3 class="font-extrabold text-base text-slate-900 line-clamp-2">${escapeHtml(course.title)}</h3>
+            <p class="text-xs text-slate-600 line-clamp-2">${escapeHtml(course.description || '')}</p>
           </div>
-          <h3 class="font-extrabold text-base text-slate-900 line-clamp-2">${escapeHtml(c.title)}</h3>
-          <p class="text-xs text-slate-600 mt-1.5 line-clamp-2">${escapeHtml(c.description || '')}</p>
         </div>
-        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-          <span class="text-[11px] font-semibold text-slate-500">${escapeHtml(c.doc_type || 'Eğitim Sertifikası')}</span>
-          <button type="button" onclick="openCourseDetail('${escapeJs(c.id)}')"
-            class="px-3.5 py-2 rounded-xl text-xs font-bold transition ${
-              access.allowed
-                ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                : 'bg-amber-100 hover:bg-amber-200 text-amber-950'
-            }">
-            ${access.allowed ? 'Eğitime Git' : 'İncele / Kısıtlı'}
+        <div class="px-5 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
+          <span class="text-[11px] font-semibold text-slate-500">
+            Kota: ${Number(course.daily_limit || 2)}/gün • Geçme: %${Number(course.passing_score || 70)}
+          </span>
+          <button type="button" onclick="openCourseDetail('${escapeJs(course.id)}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+            access.allowed
+              ? 'bg-blue-900 hover:bg-blue-800 text-white'
+              : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+          }">
+            ${access.allowed ? 'İncele' : 'Kısıtlı'}
           </button>
         </div>
-      </div>`;
+      </article>
+    `;
   }).join('');
 }
 
+async function fetchUserProgress(courseId) {
+  if (!sb || !student?.sicil_no || !courseId) return null;
+  const { data, error } = await sb
+    .from('user_progress')
+    .select('*')
+    .eq('course_id', courseId)
+    .eq('sicil_no', student.sicil_no)
+    .limit(1);
+
+  if (error) {
+    console.warn('İlerleme okuma hatası:', error.message);
+    return null;
+  }
+  return data?.[0] || null;
+}
+
+async function ensureUserProgressRow(course) {
+  if (!sb || !student?.sicil_no || !course?.id) return null;
+  const existing = await fetchUserProgress(course.id);
+  if (existing) return existing;
+
+  const { data, error } = await sb
+    .from('user_progress')
+    .insert([{
+      course_id: course.id,
+      sicil_no: student.sicil_no,
+      full_name: student.full_name,
+      rank: student.rank || null,
+      email: student.email || null,
+      phone: student.phone || null,
+      bio: student.bio || null,
+      completed_lessons: [],
+      daily_date: todayISO(),
+      daily_count: 0,
+      attempts_used: 0,
+      best_score: 0,
+      passed: false,
+      is_valid: true
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    console.warn('İlerleme kaydı oluşturma hatası:', error.message);
+    return null;
+  }
+  return data;
+}
+
 async function openCourseDetail(courseId) {
-  const course = courses.find(x => String(x.id) === String(courseId));
+  const course = courses.find(c => String(c.id) === String(courseId));
   if (!course) return;
 
   currentCourse = course;
-  currentProgress = null;
-
   document.getElementById('courses-grid')?.classList.add('hidden');
+  document.getElementById('category-filter-bar')?.classList.add('hidden');
   document.getElementById('classroom-panel')?.classList.add('hidden');
-  const detailPanel = document.getElementById('course-detail-panel');
-  detailPanel?.classList.remove('hidden');
+  document.getElementById('course-detail-panel')?.classList.remove('hidden');
 
-  const badge = getAudienceBadgeInfo(course.audience_type);
-  const access = canStudentAccessCourse(course);
+  const cover = document.getElementById('detail-cover');
+  if (cover) {
+    if (course.cover_image_url) {
+      cover.src = course.cover_image_url;
+      cover.alt = course.title;
+      cover.classList.remove('hidden');
+    } else {
+      cover.classList.add('hidden');
+    }
+  }
+
+  const aud = getAudienceMeta(course.audience_type);
+  const audBadge = document.getElementById('detail-audience');
+  if (audBadge) {
+    audBadge.textContent = aud.label;
+    audBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold ${aud.badgeClass}`;
+  }
 
   document.getElementById('detail-title').textContent = course.title || '';
   document.getElementById('detail-desc').textContent = course.description || '';
   document.getElementById('detail-category').textContent = course.category || 'Genel';
-  document.getElementById('detail-doctype').textContent = course.doc_type || 'Eğitim Sertifikası';
-  document.getElementById('detail-limit').textContent = `${course.daily_lesson_limit || 2} Ders / Gün`;
-  document.getElementById('detail-pass').textContent = `%${course.pass_score || 70}`;
-  document.getElementById('detail-attempts').textContent = `${course.max_quiz_attempts || 3} Hak`;
-  document.getElementById('detail-validity').textContent = course.validity_period || '3 Yıl';
+  document.getElementById('detail-doctype').textContent = course.certificate_type || 'Katılım Belgesi';
+  document.getElementById('detail-limit').textContent = `${Number(course.daily_limit || 2)} Ders / Gün`;
+  document.getElementById('detail-pass').textContent = `%${Number(course.passing_score || 70)}`;
+  document.getElementById('detail-attempts').textContent = `${Number(course.max_attempts || 3)} Hak`;
+  document.getElementById('detail-validity').textContent = `${Number(course.validity_days || 365)} Gün`;
 
-  const audEl = document.getElementById('detail-audience');
-  if (audEl) {
-    audEl.textContent = badge.label;
-    audEl.className = `px-2.5 py-0.5 rounded-full text-xs font-bold ${badge.badgeClass}`;
-  }
+  const [lessonsRes, quizRes] = await Promise.all([
+    sb.from('lessons').select('*').eq('course_id', course.id).order('order_no', { ascending: true }),
+    sb.from('quiz_questions').select('*').eq('course_id', course.id).order('created_at', { ascending: true })
+  ]);
 
-  const coverEl = document.getElementById('detail-cover');
-  if (coverEl) {
-    if (course.cover_image_url) {
-      coverEl.src = course.cover_image_url;
-      coverEl.classList.remove('hidden');
-    } else {
-      coverEl.classList.add('hidden');
-    }
-  }
+  currentLessons = lessonsRes.data || [];
+  currentQuiz = quizRes.data || [];
+  currentProgress = await fetchUserProgress(course.id);
+
+  const completedIds = Array.isArray(currentProgress?.completed_lessons) ? currentProgress.completed_lessons : [];
+  const todayStr = todayISO();
+  const todayCount = currentProgress?.daily_date === todayStr ? Number(currentProgress?.daily_count || 0) : 0;
+  const dailyLimit = Number(course.daily_limit || 2);
+  const quotaReached = todayCount >= dailyLimit;
+
+  document.getElementById('detail-completed-count').textContent = `${completedIds.length} / ${currentLessons.length}`;
+  document.getElementById('detail-today-count').textContent = `${todayCount} / ${dailyLimit}`;
 
   const gateNotice = document.getElementById('audience-gate-notice');
-  if (gateNotice) {
-    if (!access.allowed) {
-      gateNotice.textContent = access.reason;
-      gateNotice.classList.remove('hidden');
-    } else {
-      gateNotice.classList.add('hidden');
-    }
-  }
-
-  if (sb) {
-    const { data: lessons } = await sb
-      .from('lessons')
-      .select('*')
-      .eq('course_id', course.id)
-      .order('lesson_order', { ascending: true });
-    currentLessons = lessons || [];
-  } else {
-    currentLessons = [];
-  }
-
-  const lessonListEl = document.getElementById('detail-lessons-list');
-  if (lessonListEl) {
-    lessonListEl.innerHTML = currentLessons.length
-      ? currentLessons.map((l, idx) => `
-          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
-            <span><strong>${idx + 1}.</strong> ${escapeHtml(l.title)}</span>
-            <span class="text-slate-500">${l.video_url ? 'Video + Metin' : 'Ders Metni'}</span>
-          </div>`).join('')
-      : '<div class="text-xs text-slate-500">Bu eğitime henüz ders eklenmemiş.</div>';
-  }
-
-  await refreshCourseProgressState();
-}
-
-function backToCoursesCatalog() {
-  stopVideoTracker();
-  currentCourse = null;
-  document.getElementById('classroom-panel')?.classList.add('hidden');
-  document.getElementById('course-detail-panel')?.classList.add('hidden');
-  document.getElementById('courses-grid')?.classList.remove('hidden');
-  renderCoursesGrid();
-}
-
-async function refreshCourseProgressState() {
-  const completedCountEl = document.getElementById('detail-completed-count');
-  const todayCountEl = document.getElementById('detail-today-count');
-  const limitNoticeEl = document.getElementById('daily-limit-notice');
+  const limitNotice = document.getElementById('daily-limit-notice');
   const startBtn = document.getElementById('btn-start-classroom');
   const quizBtn = document.getElementById('btn-open-quiz');
   const certBtn = document.getElementById('btn-open-cert');
 
-  if (!currentCourse) return;
-  const access = canStudentAccessCourse(currentCourse);
-
-  if (!sb || !student) {
-    if (completedCountEl) completedCountEl.textContent = `0 / ${currentLessons.length}`;
-    if (todayCountEl) todayCountEl.textContent = `0 / ${currentCourse.daily_lesson_limit || 2}`;
-    if (limitNoticeEl) limitNoticeEl.classList.add('hidden');
-    if (startBtn) {
-      startBtn.disabled = !access.allowed || !currentLessons.length;
-      startBtn.classList.toggle('opacity-50', startBtn.disabled);
-    }
-    if (quizBtn) quizBtn.classList.add('hidden');
-    if (certBtn) certBtn.classList.add('hidden');
-    return;
+  const access = checkCourseAudienceAccess(course);
+  if (!access.allowed) {
+    gateNotice.textContent = access.reason;
+    gateNotice.classList.remove('hidden');
+  } else {
+    gateNotice.classList.add('hidden');
   }
 
-  const sicil = normalizeSicil(student.sicil_no);
-  const { data: prog } = await sb
-    .from('user_progress')
-    .select('*')
-    .eq('course_id', currentCourse.id)
-    .eq('sicil_no', sicil)
-    .maybeSingle();
-
-  currentProgress = prog || {
-    completed_lessons: [],
-    daily_completed_count: 0,
-    last_lesson_date: todayISO(),
-    quiz_attempts: 0,
-    quiz_passed: false,
-    certificate_no: null
-  };
-
-  const completedArr = Array.isArray(currentProgress.completed_lessons) ? currentProgress.completed_lessons : [];
-  const isToday = currentProgress.last_lesson_date === todayISO();
-  const todayDone = isToday ? Number(currentProgress.daily_completed_count || 0) : 0;
-  const dailyLimit = Number(currentCourse.daily_lesson_limit || 2);
-  const limitReached = todayDone >= dailyLimit;
-
-  if (completedCountEl) completedCountEl.textContent = `${completedArr.length} / ${currentLessons.length}`;
-  if (todayCountEl) todayCountEl.textContent = `${todayDone} / ${dailyLimit}`;
-
-  if (limitNoticeEl) {
-    limitNoticeEl.classList.toggle('hidden', !limitReached);
+  if (quotaReached && completedIds.length < currentLessons.length) {
+    limitNotice?.classList.remove('hidden');
+  } else {
+    limitNotice?.classList.add('hidden');
   }
 
   if (startBtn) {
@@ -329,227 +306,245 @@ async function refreshCourseProgressState() {
     startBtn.classList.toggle('opacity-50', startBtn.disabled);
   }
 
-  const allLessonsDone = currentLessons.length > 0 && currentLessons.every(l => completedArr.includes(l.id));
+  const allLessonsDone = currentLessons.length > 0 && completedIds.length >= currentLessons.length;
   if (quizBtn) {
-    quizBtn.classList.toggle('hidden', !(access.allowed && allLessonsDone && !currentProgress.quiz_passed));
+    if (access.allowed && allLessonsDone && currentQuiz.length > 0 && !currentProgress?.passed) {
+      quizBtn.classList.remove('hidden');
+    } else {
+      quizBtn.classList.add('hidden');
+    }
   }
+
   if (certBtn) {
-    certBtn.classList.toggle('hidden', !currentProgress.quiz_passed);
+    if (access.allowed && currentProgress?.passed && currentProgress?.certificate_no && currentProgress?.is_valid !== false) {
+      certBtn.classList.remove('hidden');
+    } else {
+      certBtn.classList.add('hidden');
+    }
   }
+
+  renderCurriculumList(completedIds, access.allowed);
+}
+
+function renderCurriculumList(completedIds, allowed) {
+  const wrap = document.getElementById('detail-lessons-list');
+  if (!wrap) return;
+
+  if (!currentLessons.length) {
+    wrap.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">Bu eğitime henüz ders eklenmemiş.</div>`;
+    return;
+  }
+
+  wrap.innerHTML = currentLessons.map((lesson, idx) => {
+    const done = completedIds.includes(lesson.id);
+    return `
+      <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center ${
+            done ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-800'
+          }">${idx + 1}</span>
+          <span class="text-xs sm:text-sm font-bold text-slate-800 truncate">${escapeHtml(lesson.title)}</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[11px] font-bold ${done ? 'text-emerald-700' : 'text-slate-500'}">
+            ${done ? 'Tamamlandı' : 'Bekliyor'}
+          </span>
+          <button type="button" ${!allowed ? 'disabled' : ''} onclick="openLessonAt(${idx})" class="px-3 py-1 rounded-lg text-xs font-bold ${
+            allowed ? 'bg-blue-900 hover:bg-blue-800 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+          }">Aç</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function backToCoursesCatalog() {
+  stopLessonTimer();
+  document.getElementById('course-detail-panel')?.classList.add('hidden');
+  document.getElementById('classroom-panel')?.classList.add('hidden');
+  document.getElementById('courses-grid')?.classList.remove('hidden');
+  renderCategoryChips();
 }
 
 function startClassroom() {
-  if (!currentCourse) return;
-  const access = canStudentAccessCourse(currentCourse);
+  if (!currentCourse || !currentLessons.length) return;
+  const access = checkCourseAudienceAccess(currentCourse);
   if (!access.allowed) {
-    return showToast(access.reason, true);
+    showToast(access.reason, true);
+    return;
   }
-  if (!student) {
-    openStudentLoginModal();
-    return showToast('Derse başlamak için önce giriş yapmalısınız.', true);
-  }
-  if (!currentLessons.length) {
-    return showToast('Bu eğitimde henüz ders bulunmuyor.', true);
-  }
-
-  const completedArr = Array.isArray(currentProgress?.completed_lessons) ? currentProgress.completed_lessons : [];
-  const nextIdx = currentLessons.findIndex(l => !completedArr.includes(l.id));
-  currentLessonIndex = nextIdx >= 0 ? nextIdx : 0;
-
-  document.getElementById('course-detail-panel')?.classList.add('hidden');
-  document.getElementById('classroom-panel')?.classList.remove('hidden');
-  renderCurrentLesson();
+  const completedIds = Array.isArray(currentProgress?.completed_lessons) ? currentProgress.completed_lessons : [];
+  const firstUndoneIdx = currentLessons.findIndex(l => !completedIds.includes(l.id));
+  openLessonAt(firstUndoneIdx >= 0 ? firstUndoneIdx : 0);
 }
 
 function exitClassroom() {
-  stopVideoTracker();
+  stopLessonTimer();
   document.getElementById('classroom-panel')?.classList.add('hidden');
-  document.getElementById('course-detail-panel')?.classList.remove('hidden');
-  refreshCourseProgressState();
-}
-
-function getEmbedVideoUrl(rawUrl) {
-  if (!rawUrl) return null;
-  const url = String(rawUrl).trim();
-  const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
-  if (ytMatch) {
-    return `https://www.youtube.com/embed/${ytMatch[1]}?rel=0`;
+  if (currentCourse) {
+    openCourseDetail(currentCourse.id);
+  } else {
+    backToCoursesCatalog();
   }
-  return url;
 }
 
-function isDirectVideoFile(url) {
-  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(String(url || '').trim());
+function extractYouTubeId(url) {
+  if (!url) return '';
+  const match = String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([A-Za-z0-9_-]{11})/);
+  return match ? match[1] : '';
 }
 
-function stopVideoTracker() {
-  if (lessonTickTimer) {
-    clearInterval(lessonTickTimer);
-    lessonTickTimer = null;
-  }
-  activeLessonId = null;
-  lessonElapsedSeconds = 0;
-  videoCompletionTriggered = false;
-}
-
-function startLessonTracker(lesson) {
-  stopVideoTracker();
-  if (!lesson) return;
-  activeLessonId = lesson.id;
-  lessonElapsedSeconds = 0;
-  requiredLessonSeconds = 10;
-  videoCompletionTriggered = false;
-
+function startLessonTimer() {
+  stopLessonTimer();
+  lessonElapsedSec = 0;
   const badge = document.getElementById('lesson-timer-badge');
-  if (badge) {
-    badge.textContent = `İnceleme Süresi: 0 / ${requiredLessonSeconds} sn`;
-  }
-
-  lessonTickTimer = setInterval(() => {
-    if (!activeLessonId) return;
-    lessonElapsedSeconds += 1;
-    if (badge) {
-      badge.textContent = `İnceleme Süresi: ${Math.min(lessonElapsedSeconds, requiredLessonSeconds)} / ${requiredLessonSeconds} sn`;
-    }
-    if (!videoCompletionTriggered && lessonElapsedSeconds >= requiredLessonSeconds) {
-      videoCompletionTriggered = true;
-      completeCurrentLesson(true);
-    }
+  if (badge) badge.textContent = 'Süre: 0 sn';
+  lessonTimerInterval = setInterval(() => {
+    lessonElapsedSec += 1;
+    if (badge) badge.textContent = `Süre: ${lessonElapsedSec} sn`;
   }, 1000);
 }
 
-function renderCurrentLesson() {
-  const lesson = currentLessons[currentLessonIndex];
-  if (!lesson) return;
+function stopLessonTimer() {
+  if (lessonTimerInterval) {
+    clearInterval(lessonTimerInterval);
+    lessonTimerInterval = null;
+  }
+}
+
+function openLessonAt(index) {
+  if (!currentCourse || !currentLessons[index]) return;
+  const access = checkCourseAudienceAccess(currentCourse);
+  if (!access.allowed) {
+    showToast(access.reason, true);
+    return;
+  }
+
+  currentLessonIndex = index;
+  currentLesson = currentLessons[index];
+
+  document.getElementById('course-detail-panel')?.classList.add('hidden');
+  document.getElementById('classroom-panel')?.classList.remove('hidden');
 
   document.getElementById('classroom-course-title').textContent = currentCourse.title || '';
-  document.getElementById('lesson-counter').textContent = `Ders ${currentLessonIndex + 1} / ${currentLessons.length}`;
-  document.getElementById('lesson-title').textContent = lesson.title || '';
-  document.getElementById('lesson-text').textContent = lesson.content || '';
+  document.getElementById('lesson-counter').textContent = `Ders ${index + 1} / ${currentLessons.length}`;
+  document.getElementById('lesson-title').textContent = currentLesson.title || '';
+  document.getElementById('lesson-text').textContent = currentLesson.content || '';
+
+  const completedIds = Array.isArray(currentProgress?.completed_lessons) ? currentProgress.completed_lessons : [];
+  const isDone = completedIds.includes(currentLesson.id);
+  const statusBadge = document.getElementById('lesson-status-badge');
+  if (statusBadge) {
+    statusBadge.textContent = isDone ? 'Tamamlandı' : 'İşleniyor';
+    statusBadge.className = `px-3 py-1 rounded-full text-xs font-bold ${
+      isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+    }`;
+  }
 
   const videoWrap = document.getElementById('lesson-video-wrap');
-  const embedUrl = getEmbedVideoUrl(lesson.video_url);
-
   if (videoWrap) {
-    if (!embedUrl) {
+    const vUrl = (currentLesson.video_url || '').trim();
+    const ytId = extractYouTubeId(vUrl);
+    if (ytId) {
+      videoWrap.classList.remove('hidden');
+      videoWrap.innerHTML = `<div class="aspect-video w-full rounded-2xl overflow-hidden bg-black">
+        <iframe class="w-full h-full" src="https://www.youtube.com/embed/${escapeHtml(ytId)}" allowfullscreen></iframe>
+      </div>`;
+    } else if (vUrl) {
+      videoWrap.classList.remove('hidden');
+      videoWrap.innerHTML = `<video controls class="w-full max-h-[420px] rounded-2xl bg-black" src="${escapeHtml(vUrl)}"></video>`;
+    } else {
       videoWrap.classList.add('hidden');
       videoWrap.innerHTML = '';
-    } else if (isDirectVideoFile(embedUrl)) {
-      videoWrap.classList.remove('hidden');
-      videoWrap.innerHTML = `
-        <video id="lesson-html5-video" src="${escapeHtml(embedUrl)}" controls controlsList="nodownload noplaybackrate" class="w-full max-h-[420px] rounded-xl bg-black"></video>`;
-      const vid = document.getElementById('lesson-html5-video');
-      let lastAllowedTime = 0;
-      vid?.addEventListener('timeupdate', () => {
-        if (vid.currentTime > lastAllowedTime + 1.5) {
-          vid.currentTime = lastAllowedTime;
-        } else {
-          lastAllowedTime = vid.currentTime;
-        }
-      });
-      vid?.addEventListener('ended', () => {
-        if (!videoCompletionTriggered) {
-          videoCompletionTriggered = true;
-          completeCurrentLesson(true);
-        }
-      });
-    } else {
-      videoWrap.classList.remove('hidden');
-      videoWrap.innerHTML = `
-        <iframe src="${escapeHtml(embedUrl)}" class="w-full aspect-video rounded-xl border border-slate-200" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
     }
   }
 
-  const completedArr = Array.isArray(currentProgress?.completed_lessons) ? currentProgress.completed_lessons : [];
-  const isDone = completedArr.includes(lesson.id);
-  const statusEl = document.getElementById('lesson-status-badge');
-  if (statusEl) {
-    statusEl.textContent = isDone ? 'Tamamlandı' : 'Devam Ediyor';
-    statusEl.className = isDone
-      ? 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900'
-      : 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900';
-  }
+  document.getElementById('btn-prev-lesson').disabled = index <= 0;
+  document.getElementById('btn-next-lesson').disabled = index >= currentLessons.length - 1;
 
-  document.getElementById('btn-prev-lesson').disabled = currentLessonIndex === 0;
-  document.getElementById('btn-next-lesson').disabled = currentLessonIndex >= currentLessons.length - 1;
-
-  startLessonTracker(lesson);
+  startLessonTimer();
 }
 
 function prevLesson() {
   if (currentLessonIndex > 0) {
-    currentLessonIndex -= 1;
-    renderCurrentLesson();
+    openLessonAt(currentLessonIndex - 1);
   }
 }
 
 function nextLesson() {
   if (currentLessonIndex < currentLessons.length - 1) {
-    currentLessonIndex += 1;
-    renderCurrentLesson();
+    openLessonAt(currentLessonIndex + 1);
   }
 }
 
-async function completeCurrentLesson(auto = false) {
-  const lesson = currentLessons[currentLessonIndex];
-  if (!lesson || !currentCourse || !student) return;
-
-  const access = canStudentAccessCourse(currentCourse);
-  if (!access.allowed) {
-    return showToast(access.reason, true);
-  }
-
-  const completedArr = Array.isArray(currentProgress?.completed_lessons) ? [...currentProgress.completed_lessons] : [];
-  if (completedArr.includes(lesson.id)) {
-    if (!auto) showToast('Bu ders zaten tamamlanmış.');
+async function completeCurrentLesson(silentAuto = false) {
+  if (!currentCourse || !currentLesson) return;
+  if (!student?.sicil_no) {
+    showToast('Ders tamamlamak için önce kullanıcı girişi yapın.', true);
+    openStudentModal();
     return;
   }
 
-  const today = todayISO();
-  const isToday = currentProgress?.last_lesson_date === today;
-  const todayCount = isToday ? Number(currentProgress?.daily_completed_count || 0) : 0;
-  const dailyLimit = Number(currentCourse.daily_lesson_limit || 2);
-
-  if (todayCount >= dailyLimit) {
-    return showToast('Bugünkü ders tamamlama limitinize ulaştınız. Kalan derslere yarın devam edebilirsiniz.', true);
+  const access = checkCourseAudienceAccess(currentCourse);
+  if (!access.allowed) {
+    showToast(access.reason, true);
+    return;
   }
 
-  completedArr.push(lesson.id);
-  const newTodayCount = todayCount + 1;
-  const sicil = normalizeSicil(student.sicil_no);
+  try {
+    let prog = currentProgress || await ensureUserProgressRow(currentCourse);
+    if (!prog) throw new Error('İlerleme kaydı oluşturulamadı.');
 
-  const payload = {
-    sicil_no: sicil,
-    full_name: student.full_name || '',
-    rank: student.rank || '',
-    course_id: currentCourse.id,
-    completed_lessons: completedArr,
-    daily_completed_count: newTodayCount,
-    last_lesson_date: today,
-    quiz_attempts: Number(currentProgress?.quiz_attempts || 0),
-    quiz_passed: Boolean(currentProgress?.quiz_passed),
-    certificate_no: currentProgress?.certificate_no || null
-  };
+    const completed = Array.isArray(prog.completed_lessons) ? [...prog.completed_lessons] : [];
+    const alreadyDone = completed.includes(currentLesson.id);
 
-  if (sb) {
-    const { data, error } = await sb
-      .from('user_progress')
-      .upsert(payload, { onConflict: 'sicil_no,course_id' })
-      .select()
-      .maybeSingle();
+    const todayStr = todayISO();
+    const prevCount = prog.daily_date === todayStr ? Number(prog.daily_count || 0) : 0;
+    const dailyLimit = Number(currentCourse.daily_limit || 2);
 
-    if (error) {
-      return showToast('İlerleme kaydedilemedi: ' + error.message, true);
+    if (!alreadyDone && prevCount >= dailyLimit) {
+      if (!silentAuto) {
+        showToast(`Bugünkü ders kotanıza (${dailyLimit} ders) ulaştınız. Kalan derslere yarın devam edebilirsiniz.`, true);
+      }
+      return;
     }
-    currentProgress = data || payload;
-  } else {
-    currentProgress = payload;
-  }
 
-  showToast(`"${lesson.title}" tamamlandı (${newTodayCount}/${dailyLimit} günlük kota).`);
-  renderCurrentLesson();
+    if (!alreadyDone) {
+      completed.push(currentLesson.id);
+    }
 
-  if (currentLessonIndex < currentLessons.length - 1) {
-    setTimeout(() => nextLesson(), 900);
+    const nextDailyCount = alreadyDone ? prevCount : prevCount + 1;
+
+    const { data: updated, error } = await sb
+      .from('user_progress')
+      .update({
+        full_name: student.full_name,
+        rank: student.rank || prog.rank || null,
+        completed_lessons: completed,
+        daily_date: todayStr,
+        daily_count: nextDailyCount,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', prog.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+    currentProgress = updated;
+
+    const statusBadge = document.getElementById('lesson-status-badge');
+    if (statusBadge) {
+      statusBadge.textContent = 'Tamamlandı';
+      statusBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+    }
+
+    if (!silentAuto) {
+      showToast('Ders tamamlandı olarak kaydedildi.');
+    }
+  } catch (err) {
+    console.error('Ders tamamlama hatası:', err);
+    if (!silentAuto) {
+      showToast(err.message || 'Ders kaydedilirken hata oluştu.', true);
+    }
   }
-}
+                                                                              }
