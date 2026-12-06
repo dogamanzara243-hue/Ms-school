@@ -85,13 +85,18 @@ function renderTrackingTableAndSummary() {
   const summaryEl = document.getElementById('adm-track-filter-summary');
   if (!box) return;
 
+  const searchQuery = (document.getElementById('adm-track-search')?.value || '').trim().toLowerCase();
   const courseFilter = document.getElementById('adm-track-course-filter')?.value || 'ALL';
   const statusFilter = document.getElementById('adm-track-status-filter')?.value || 'ALL';
 
   const matched = latestTrackingRows.filter(r => {
     const courseOk = courseFilter === 'ALL' || r.courseId === courseFilter;
     const statusOk = statusFilter === 'ALL' || r.stageKey === statusFilter;
-    return courseOk && statusOk;
+    const searchOk = !searchQuery ||
+      String(r.sicilNo || '').toLowerCase().includes(searchQuery) ||
+      String(r.fullName || '').toLowerCase().includes(searchQuery) ||
+      String(r.rank || '').toLowerCase().includes(searchQuery);
+    return courseOk && statusOk && searchOk;
   });
 
   trackingBatches = getTrackingBatches(matched, TRACKING_BATCH_SIZE);
@@ -129,24 +134,46 @@ function renderTrackingTableAndSummary() {
   }
 
   box.innerHTML = activeBatches.map(batch => {
-    const rowsHtml = batch.rows.map(r => `
-      <tr class="border-b border-slate-100">
-        <td class="py-2 pr-3 font-bold text-slate-700">${r.batchRowNo}</td>
-        <td class="py-2 pr-3 font-semibold text-slate-800">${escapeHtml(r.rank)}</td>
-        <td class="py-2 pr-3 font-bold text-slate-900">
-          ${escapeHtml(r.fullName)}
-          ${r.bio ? `<div class="text-[10px] font-normal text-slate-500">${escapeHtml(r.bio)}</div>` : ''}
-        </td>
-        <td class="py-2 pr-3 font-semibold">${escapeHtml(r.sicilNo)}</td>
-        <td class="py-2 pr-3 font-medium text-slate-700">${escapeHtml(r.startDateTR)}</td>
-        <td class="py-2 pr-3 font-semibold text-blue-950">${escapeHtml(r.courseName)}</td>
-        <td class="py-2 pr-3">${r.doneCount} ders</td>
-        <td class="py-2 pr-3">${r.quizScore}</td>
-        <td class="py-2 pr-3 text-slate-600">${escapeHtml(r.contactInfo)}</td>
-        <td class="py-2 pr-3">${getTrackingStageLabel(r.stageKey)}</td>
-        <td class="py-2 pr-3 font-semibold text-emerald-800">${escapeHtml(r.certNumber)}</td>
-      </tr>
-    `).join('');
+    const rowsHtml = batch.rows.map(r => {
+      const certBadge = r.certNumber !== '-'
+        ? `<div class="font-semibold ${r.certValid === false ? 'text-red-700 line-through' : 'text-emerald-800'}">${escapeHtml(r.certNumber)}</div>`
+        : '<span class="text-slate-400">-</span>';
+
+      const certToggleBtn = r.certId
+        ? `<button type="button" onclick="toggleCertificateValidity('${escapeJs(r.certId)}', ${r.certValid === false})"
+            class="px-2 py-0.5 rounded text-[11px] font-bold ${r.certValid === false ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-amber-100 hover:bg-amber-200 text-amber-950'}">
+            ${r.certValid === false ? 'Aktif Et' : 'İptal Et'}
+          </button>`
+        : '';
+
+      return `
+        <tr class="border-b border-slate-100">
+          <td class="py-2 pr-3 font-bold text-slate-700">${r.batchRowNo}</td>
+          <td class="py-2 pr-3 font-semibold text-slate-800">${escapeHtml(r.rank)}</td>
+          <td class="py-2 pr-3 font-bold text-slate-900">
+            ${escapeHtml(r.fullName)}
+            ${r.bio ? `<div class="text-[10px] font-normal text-slate-500">${escapeHtml(r.bio)}</div>` : ''}
+          </td>
+          <td class="py-2 pr-3 font-semibold">${escapeHtml(r.sicilNo)}</td>
+          <td class="py-2 pr-3 font-medium text-slate-700">${escapeHtml(r.startDateTR)}</td>
+          <td class="py-2 pr-3 font-semibold text-blue-950">${escapeHtml(r.courseName)}</td>
+          <td class="py-2 pr-3">${r.doneCount} ders</td>
+          <td class="py-2 pr-3">${r.quizScore}</td>
+          <td class="py-2 pr-3 text-slate-600">${escapeHtml(r.contactInfo)}</td>
+          <td class="py-2 pr-3">${getTrackingStageLabel(r.stageKey)}</td>
+          <td class="py-2 pr-3">
+            ${certBadge}
+            <div class="flex flex-wrap gap-1 mt-1">
+              <button type="button" onclick="resetStudentQuizAttempts('${escapeJs(r.progressId)}', '${escapeJs(r.sicilNo)}')"
+                class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold">
+                Sınav Sıfırla
+              </button>
+              ${certToggleBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
 
     return `
       <div class="mb-5 rounded-2xl border border-slate-200 bg-white overflow-hidden">
@@ -174,7 +201,7 @@ function renderTrackingTableAndSummary() {
                 <th class="py-1.5 pr-3">Sınav</th>
                 <th class="py-1.5 pr-3">E-posta / Telefon</th>
                 <th class="py-1.5 pr-3">Durum</th>
-                <th class="py-1.5 pr-3">Belge No</th>
+                <th class="py-1.5 pr-3">Belge & İşlem</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
@@ -188,6 +215,35 @@ function renderTrackingTableAndSummary() {
       </div>
     `;
   }).join('');
+}
+
+async function resetStudentQuizAttempts(progressId, sicilNo) {
+  if (!sb || !progressId) return;
+  if (!confirm(`${sicilNo} sicilli katılımcının sınav hakkını sıfırlamak istediğinize emin misiniz?`)) return;
+
+  const { error } = await sb
+    .from('user_progress')
+    .update({ quiz_attempts: 0, passed: false })
+    .eq('id', progressId);
+
+  if (error) return showToast('Sınav hakkı sıfırlanamadı: ' + error.message, true);
+  showToast(`${sicilNo} için sınav hakkı sıfırlandı.`);
+  loadAdminTracking();
+}
+
+async function toggleCertificateValidity(certId, makeValid) {
+  if (!sb || !certId) return;
+  const actionText = makeValid ? 'aktif hale getirmek' : 'iptal etmek';
+  if (!confirm(`Bu belgeyi ${actionText} istediğinize emin misiniz?`)) return;
+
+  const { error } = await sb
+    .from('certificates')
+    .update({ is_valid: Boolean(makeValid) })
+    .eq('id', certId);
+
+  if (error) return showToast('Belge durumu güncellenemedi: ' + error.message, true);
+  showToast(makeValid ? 'Belge tekrar aktif edildi.' : 'Belge iptal edildi.');
+  loadAdminTracking();
 }
 
 async function loadSupportMessages() {
@@ -328,6 +384,7 @@ async function loadAdminTracking() {
     const stageKey = getTrackingStageKey(p, doneCount, Boolean(cMatch));
 
     return {
+      progressId: p.id,
       courseId: p.course_id,
       rank: rankVal || '-',
       fullName: cleanFullName,
@@ -339,6 +396,8 @@ async function loadAdminTracking() {
       contactInfo,
       bio: p.bio || '',
       stageKey,
+      certId: cMatch ? cMatch.id : null,
+      certValid: cMatch ? cMatch.is_valid !== false : true,
       certNumber: cMatch ? cMatch.cert_number : '-'
     };
   });
@@ -459,4 +518,4 @@ function exportTrackingPdf(specificBatchIndex = null) {
     </html>
   `);
   printWin.document.close();
-      }
+                                                                            }
