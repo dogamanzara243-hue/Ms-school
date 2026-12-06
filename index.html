@@ -7,12 +7,12 @@
   <meta name="description" content="Ms-Academia dijital eğitim portalı: çevrimiçi eğitimler, ders ve sınav takibi, katılım belgesi ve QR kodlu sertifika doğrulama sistemi." />
   <meta name="keywords" content="Ms-Academia, eğitim portalı, sertifika sorgulama, katılım belgesi, çevrimiçi eğitim, sınav sistemi" />
   <meta name="robots" content="index, follow" />
-  <link rel="canonical" href="https://dogamanzara243-hue.github.io/Ms-academi/" />
+  <link rel="canonical" href="https://dogamanzara243-hue.github.io/Ms-school/" />
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Ms-Academia | Eğitim, Katılım Belgesi ve Sertifikasyon Portalı" />
   <meta property="og:description" content="Dersleri tamamlayın, değerlendirme sınavına girin ve doğrulanabilir katılım belgesi veya sertifikanızı oluşturun." />
-  <meta property="og:url" content="https://dogamanzara243-hue.github.io/Ms-academi/" />
+  <meta property="og:url" content="https://dogamanzara243-hue.github.io/Ms-school/" />
   <meta property="og:site_name" content="Ms-Academia" />
 
   <script id="seo-jsonld" type="application/ld+json">
@@ -20,7 +20,7 @@
     "@context": "https://schema.org",
     "@type": "EducationalOrganization",
     "name": "Ms-Academia",
-    "url": "https://dogamanzara243-hue.github.io/Ms-academi/",
+    "url": "https://dogamanzara243-hue.github.io/Ms-school/",
     "description": "Çevrimiçi eğitim, katılım belgesi ve sertifikasyon platformu"
   }
   </script>
@@ -29,7 +29,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="css/styles.css?v=1.0.0" />
+  <link rel="stylesheet" href="css/styles.css?v=1.0.1" />
 </head>
 <body class="min-h-screen flex flex-col">
 
@@ -69,8 +69,8 @@
           class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-left">
           <i class="fa-solid fa-layer-group w-4 text-indigo-400"></i>Kategoriler
         </button>
-        <button onclick="navigateView('my-certs'); closeSidebar();"
-          class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-left">
+        <button id="sidebar-my-certs-btn" onclick="navigateView('my-certs'); closeSidebar();"
+          class="hidden w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-left">
           <i class="fa-solid fa-award w-4 text-emerald-400"></i>Belgelerim
         </button>
         <button onclick="navigateView('verify'); closeSidebar();"
@@ -601,8 +601,7 @@
         <div id="allowed-students-list" class="flex flex-wrap gap-2 text-xs"></div>
       </div>
 
-      <!-- HANGİ EĞİTİME KİM KATILMIŞ + İMZALI PDF ÇİZELGESİ -->
-      <!-- HANGİ EĞİTİME KİM KATILMIŞ + FİLTRELİ PDF ÇİZELGESİ -->
+      <!-- HANGİ EĞİTİME KİM KATILMIŞ + FİLTRELİ & 20'ŞERLİ PDF ÇİZELGESİ -->
       <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-extrabold text-slate-900 text-base">
@@ -1067,12 +1066,12 @@
   </footer>
 
   <!-- MODÜLER UYGULAMA DOSYALARI -->
-  <script defer src="js/1-config.js?v=1.0.0"></script>
-  <script defer src="js/2-auth-profile.js?v=1.0.0"></script>
-  <script defer src="js/3-catalog-classroom.js?v=1.0.0"></script>
-  <script defer src="js/4-quiz-certificate.js?v=1.0.0"></script>
-  <script defer src="js/5-admin-core.js?v=1.0.0"></script>
-  <script defer src="js/6-admin-reports.js?v=1.0.0"></script>
-  <script defer src="js/7-app.js?v=1.0.0"></script>
+  <script defer src="js/1-config.js?v=1.0.1"></script>
+  <script defer src="js/2-auth-profile.js?v=1.0.1"></script>
+  <script defer src="js/3-catalog-classroom.js?v=1.0.1"></script>
+  <script defer src="js/4-quiz-certificate.js?v=1.0.1"></script>
+  <script defer src="js/5-admin-core.js?v=1.0.1"></script>
+  <script defer src="js/6-admin-reports.js?v=1.0.1"></script>
+  <script defer src="js/7-app.js?v=1.0.1"></script>
 </body>
-</html>
+  </html>
