@@ -552,4 +552,4 @@ async function completeCurrentLesson(auto = false) {
   if (currentLessonIndex < currentLessons.length - 1) {
     setTimeout(() => nextLesson(), 900);
   }
-    }
+}
