@@ -602,7 +602,8 @@
       </div>
 
       <!-- HANGİ EĞİTİME KİM KATILMIŞ + İMZALI PDF ÇİZELGESİ -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-3">
+      <!-- HANGİ EĞİTİME KİM KATILMIŞ + FİLTRELİ PDF ÇİZELGESİ -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-extrabold text-slate-900 text-base">
             <i class="fa-solid fa-users-viewfinder mr-1.5 text-indigo-700"></i>Hangi Eğitime Kim Katılmış (İlerleme, Sınav & Belge Takibi)
@@ -610,7 +611,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" onclick="exportTrackingPdf()"
               class="px-3.5 py-1.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold">
-              <i class="fa-solid fa-file-pdf mr-1"></i>PDF Çizelgesi Al (İmzalı)
+              <i class="fa-solid fa-file-pdf mr-1"></i>Seçili Filtre İçin PDF Çizelgesi Al
             </button>
             <button type="button" onclick="loadAdminTracking()"
               class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-800">
@@ -618,6 +619,31 @@
             </button>
           </div>
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+          <div>
+            <label for="adm-track-course-filter" class="block font-bold text-slate-700 mb-1">Eğitim Filtresi</label>
+            <select id="adm-track-course-filter" onchange="renderTrackingTableAndSummary()"
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-900">
+              <option value="ALL">Tüm Eğitimler</option>
+            </select>
+          </div>
+          <div>
+            <label for="adm-track-status-filter" class="block font-bold text-slate-700 mb-1">Katılım Durumu</label>
+            <select id="adm-track-status-filter" onchange="renderTrackingTableAndSummary()"
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-900">
+              <option value="ALL">Tümü (İlk Başlayan + Devam Eden + Bitiren)</option>
+              <option value="new">Sadece Eğitime İlk Defa Başlayanlar</option>
+              <option value="in_progress">Sadece Eğitime Devam Edenler</option>
+              <option value="completed">Sadece Eğitimi Bitirenler</option>
+            </select>
+          </div>
+          <div class="flex flex-col justify-center">
+            <span class="font-bold text-slate-500">Aktif Görünüm Özeti</span>
+            <span id="adm-track-filter-summary" class="font-extrabold text-blue-950 mt-0.5">0 Kayıt</span>
+          </div>
+        </div>
+
         <div id="admin-tracking-box" class="overflow-x-auto text-xs"></div>
       </div>
 
