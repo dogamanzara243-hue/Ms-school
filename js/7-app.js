@@ -67,6 +67,8 @@ async function navigateView(viewName) {
 }
 
 function initApp() {
+  initSupabase();
+
   const urlParams = new URLSearchParams(window.location.search);
   const belgeParam = urlParams.get('belge');
 
