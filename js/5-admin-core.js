@@ -15,7 +15,10 @@ function openAdminAccess() {
   if (adminUnlocked) {
     navigateView('admin');
   } else {
-    document.getElementById('adm-pass-input').value = '';
+    const emailInput = document.getElementById('adm-email-input');
+    const passInput = document.getElementById('adm-pass-input');
+    if (emailInput) emailInput.value = '';
+    if (passInput) passInput.value = '';
     document.getElementById('admin-login-modal').classList.remove('hidden');
   }
 }
@@ -24,23 +27,35 @@ function closeAdminLoginModal() {
   document.getElementById('admin-login-modal').classList.add('hidden');
 }
 
-function verifyAdminPassword(e) {
+async function verifyAdminPassword(e) {
   e.preventDefault();
-  const pass = document.getElementById('adm-pass-input').value;
-  if (pass === DEFAULT_ADMIN_PASS) {
-    adminUnlocked = true;
-    sessionStorage.setItem('msa_admin_ok', '1');
-    closeAdminLoginModal();
-    navigateView('admin');
-    showToast('Yönetici paneli açıldı.');
-  } else {
-    showToast('Hatalı yönetici şifresi.', true);
+  if (!sb) {
+    return showToast('Supabase bağlantısı kurulmamış.', true);
   }
+
+  const email = (document.getElementById('adm-email-input')?.value || '').trim();
+  const password = document.getElementById('adm-pass-input')?.value || '';
+
+  if (!email || !password) {
+    return showToast('Lütfen yönetici e-posta ve şifresini girin.', true);
+  }
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error || !data?.session) {
+    return showToast('Yönetici girişi başarısız: ' + (error?.message || 'Hatalı bilgi'), true);
+  }
+
+  adminUnlocked = true;
+  closeAdminLoginModal();
+  navigateView('admin');
+  showToast('Yönetici paneli açıldı.');
 }
 
-function lockAdmin() {
+async function lockAdmin() {
+  if (sb) {
+    await sb.auth.signOut();
+  }
   adminUnlocked = false;
-  sessionStorage.removeItem('msa_admin_ok');
   navigateView('home');
   showToast('Yönetici paneli kilitlendi.');
 }
