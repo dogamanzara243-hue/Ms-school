@@ -311,7 +311,7 @@ async function loadAllowedStudents() {
   const box = document.getElementById('allowed-students-list');
   if (!box) return;
   if (!list.length) {
-    box.innerHTML = '<span class="text-slate-500">Henüz izinli sicil eklenmemiş.</span>';
+    box.innerHTML = '<span class="text-slate-500">Henüz izinli sicil/T.C. eklenmemiş.</span>';
     return;
   }
   box.innerHTML = list.map(item => {
@@ -329,7 +329,7 @@ async function loadAllowedStudents() {
 
 function exportAllowedStudentsTxt() {
   if (!cachedAllowedStudents.length) {
-    return showToast('İndirilecek izinli sicil kaydı bulunamadı.', true);
+    return showToast('İndirilecek izinli sicil/T.C. kaydı bulunamadı.', true);
   }
   const lines = cachedAllowedStudents.map(item => {
     const parts = [normalizeSicil(item.sicil_no)];
@@ -341,12 +341,12 @@ function exportAllowedStudentsTxt() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `izinli-siciller-${todayISO()}.txt`;
+  a.download = `izinli-sicil-tc-${todayISO()}.txt`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  showToast('İzinli sicil listesi TXT olarak indirildi.');
+  showToast('İzinli sicil/T.C. listesi TXT olarak indirildi.');
 }
 
 async function addAllowedStudent(e) {
@@ -357,7 +357,7 @@ async function addAllowedStudent(e) {
   const full_name = document.getElementById('adm-allow-name').value.trim() || null;
   if (!sicil_no) return;
   const { error } = await sb.from('allowed_students').upsert({ sicil_no, rank, full_name }, { onConflict: 'sicil_no' });
-  if (error) return showToast('Sicil eklenemedi: ' + error.message, true);
+  if (error) return showToast('Kayıt eklenemedi: ' + error.message, true);
   e.target.reset();
   showToast(`${sicil_no} izin listesine eklendi.`);
   loadAllowedStudents();
@@ -378,12 +378,12 @@ async function addBulkAllowedStudents(e) {
     return { sicil_no, full_name, rank };
   }).filter(r => r.sicil_no);
 
-  if (!records.length) return showToast('Geçerli sicil satırı bulunamadı.', true);
+  if (!records.length) return showToast('Geçerli satır bulunamadı.', true);
 
   const { error } = await sb.from('allowed_students').upsert(records, { onConflict: 'sicil_no' });
   if (error) return showToast('Toplu ekleme hatası: ' + error.message, true);
   e.target.reset();
-  showToast(`${records.length} sicil kaydı işlendi.`);
+  showToast(`${records.length} kayıt işlendi.`);
   loadAllowedStudents();
 }
 
@@ -430,6 +430,7 @@ async function createCourse(e) {
     category: document.getElementById('adm-course-category').value,
     cover_image_url: document.getElementById('adm-course-cover').value.trim() || null,
     doc_type: document.getElementById('adm-course-doctype').value,
+    audience_type: document.getElementById('adm-course-audience')?.value || 'all',
     daily_lesson_limit: Number(document.getElementById('adm-course-limit').value || 2),
     pass_score: Number(document.getElementById('adm-course-pass').value || 70),
     max_quiz_attempts: Number(document.getElementById('adm-course-attempts').value || 3),
@@ -503,18 +504,23 @@ async function loadAdminCourseItems() {
   const questionsBox = document.getElementById('adm-questions-manage-list');
   if (!coursesBox || !lessonsBox || !questionsBox || !sb) return;
 
-  coursesBox.innerHTML = courses.map(c => `
-    <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
-      <div>
-        <strong class="text-slate-900">${escapeHtml(c.title)}</strong>
-        <span class="text-xs text-slate-500 ml-2">${escapeHtml(c.category || '')} • ${escapeHtml(c.doc_type || 'Eğitim Sertifikası')}</span>
+  coursesBox.innerHTML = courses.map(c => {
+    const aud = typeof getAudienceBadgeInfo === 'function'
+      ? getAudienceBadgeInfo(c.audience_type).label
+      : 'Herkese Açık';
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
+        <div>
+          <strong class="text-slate-900">${escapeHtml(c.title)}</strong>
+          <span class="text-xs text-slate-500 ml-2">${escapeHtml(c.category || '')} • ${escapeHtml(aud)} • ${escapeHtml(c.doc_type || 'Eğitim Sertifikası')}</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openEditCourseModal('${escapeJs(c.id)}')" class="px-3 py-1 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold">Düzenle</button>
+          <button type="button" onclick="deleteCourseItem('${escapeJs(c.id)}', '${escapeJs(c.title)}')" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">Sil</button>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="openEditCourseModal('${escapeJs(c.id)}')" class="px-3 py-1 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold">Düzenle</button>
-        <button type="button" onclick="deleteCourseItem('${escapeJs(c.id)}', '${escapeJs(c.title)}')" class="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold">Sil</button>
-      </div>
-    </div>
-  `).join('') || '<div class="text-slate-500 text-xs">Kayıtlı eğitim yok.</div>';
+    `;
+  }).join('') || '<div class="text-slate-500 text-xs">Kayıtlı eğitim yok.</div>';
 
   const selectedCourseId = document.getElementById('adm-manage-course')?.value;
   if (!selectedCourseId) {
@@ -559,6 +565,9 @@ function openEditCourseModal(courseId) {
   document.getElementById('edit-c-category').value = c.category || '';
   document.getElementById('edit-c-cover').value = c.cover_image_url || '';
   document.getElementById('edit-c-doctype').value = c.doc_type || 'Eğitim Sertifikası';
+  if (document.getElementById('edit-c-audience')) {
+    document.getElementById('edit-c-audience').value = c.audience_type || 'all';
+  }
   document.getElementById('edit-c-limit').value = c.daily_lesson_limit || 2;
   document.getElementById('edit-c-pass').value = c.pass_score || 70;
   document.getElementById('edit-c-attempts').value = c.max_quiz_attempts || 3;
@@ -586,6 +595,7 @@ async function saveEditedCourse(e) {
     category: document.getElementById('edit-c-category').value,
     cover_image_url: document.getElementById('edit-c-cover').value.trim() || null,
     doc_type: document.getElementById('edit-c-doctype').value,
+    audience_type: document.getElementById('edit-c-audience')?.value || 'all',
     daily_lesson_limit: Number(document.getElementById('edit-c-limit').value || 2),
     pass_score: Number(document.getElementById('edit-c-pass').value || 70),
     max_quiz_attempts: Number(document.getElementById('edit-c-attempts').value || 3),
@@ -634,4 +644,4 @@ async function deleteQuizQuestionItem(id) {
   showToast('Soru silindi.');
   refreshQuizCountForSelectedCourse();
   loadAdminCourseItems();
-}
+        }
