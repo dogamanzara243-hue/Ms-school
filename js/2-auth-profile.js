@@ -1,20 +1,22 @@
 // =========================================================
-// 2. KULLANICI GİRİŞİ, PROFİL, İZİNLİ SİCİL VE SOL MENÜ
+// 2. KULLANICI GİRİŞİ, PROFİL, İZİN KONTROLÜ VE İLETİŞİM
 // =========================================================
 
 function openSidebar() {
-  document.getElementById('sidebar-backdrop')?.classList.remove('hidden');
   document.getElementById('sidebar-drawer')?.classList.remove('-translate-x-full');
+  document.getElementById('sidebar-backdrop')?.classList.remove('hidden');
 }
 
 function closeSidebar() {
-  document.getElementById('sidebar-backdrop')?.classList.add('hidden');
   document.getElementById('sidebar-drawer')?.classList.add('-translate-x-full');
+  document.getElementById('sidebar-backdrop')?.classList.add('hidden');
 }
 
-function formatDisplayName(st) {
-  if (!st) return '';
-  return [st.rank, st.full_name].filter(Boolean).join(' ').trim();
+function formatDisplayName(s) {
+  if (!s) return '';
+  const rank = (s.rank || '').trim();
+  const name = (s.full_name || '').trim();
+  return [rank, name].filter(Boolean).join(' ').trim();
 }
 
 function renderStudentBanner() {
@@ -43,54 +45,74 @@ function renderStudentBanner() {
   }
 }
 
+function prefillContactFormFromStudent() {
+  if (!student) return;
+  const nameEl = document.getElementById('cnt-name');
+  const rankEl = document.getElementById('cnt-rank');
+  const sicilEl = document.getElementById('cnt-sicil');
+  const bioEl = document.getElementById('cnt-bio');
+  const emailEl = document.getElementById('cnt-email');
+  const phoneEl = document.getElementById('cnt-phone');
+
+  if (nameEl && !nameEl.value) nameEl.value = student.full_name || '';
+  if (rankEl && !rankEl.value) rankEl.value = student.rank || '';
+  if (sicilEl && !sicilEl.value) sicilEl.value = student.sicil_no || '';
+  if (bioEl && !bioEl.value) bioEl.value = student.bio || '';
+  if (emailEl && !emailEl.value) emailEl.value = student.email || '';
+  if (phoneEl && !phoneEl.value) phoneEl.value = student.phone || '';
+}
+
+function openStudentModal() {
+  document.getElementById('st-sicil').value = student?.sicil_no || '';
+  document.getElementById('st-rank').value = student?.rank || '';
+  document.getElementById('st-fullname').value = student?.full_name || '';
+  document.getElementById('st-email').value = student?.email || '';
+  document.getElementById('st-phone').value = student?.phone || '';
+  document.getElementById('st-bio').value = student?.bio || '';
+  document.getElementById('student-modal').classList.remove('hidden');
+}
+
+function closeStudentModal() {
+  document.getElementById('student-modal').classList.add('hidden');
+}
+
 function logoutStudent() {
   student = null;
   currentProgress = null;
   localStorage.removeItem('msa_student');
   renderStudentBanner();
-  showToast('Kullanıcı çıkışı yapıldı.');
-  if (currentCourse && typeof selectCourse === 'function') {
-    selectCourse(currentCourse.id);
+  if (currentCourse && typeof renderCourseDetail === 'function') {
+    renderCourseDetail();
   }
+  showToast('Çıkış yapıldı.');
 }
 
-function openStudentModal() {
-  if (student) {
-    document.getElementById('st-fullname').value = student.full_name || '';
-    document.getElementById('st-rank').value = student.rank || '';
-    document.getElementById('st-sicil').value = student.sicil_no || '';
-    document.getElementById('st-email').value = student.email || '';
-    document.getElementById('st-phone').value = student.phone || '';
-    document.getElementById('st-bio').value = student.bio || '';
-  } else {
-    document.getElementById('st-fullname').value = '';
-    document.getElementById('st-rank').value = '';
-    document.getElementById('st-sicil').value = '';
-    document.getElementById('st-email').value = '';
-    document.getElementById('st-phone').value = '';
-    document.getElementById('st-bio').value = '';
-  }
-  document.getElementById('student-modal')?.classList.remove('hidden');
-}
+async function isSicilAllowed(sicilNo) {
+  const clean = normalizeSicil(sicilNo);
+  if (!clean) return { allowed: false, record: null };
+  if (!REQUIRE_ALLOWLIST || !sb) return { allowed: true, record: null };
 
-function closeStudentModal() {
-  document.getElementById('student-modal')?.classList.add('hidden');
+  const { data, error } = await sb
+    .from('allowed_students')
+    .select('sicil_no, rank, full_name')
+    .eq('sicil_no', clean)
+    .maybeSingle();
+
+  if (error) {
+    return { allowed: false, record: null, error };
+  }
+  return { allowed: Boolean(data), record: data || null };
 }
 
 async function verifyStudentStillAllowed() {
-  if (!student || !REQUIRE_ALLOWLIST || !initSupabase()) return true;
-  const cleanSicil = normalizeSicil(student.sicil_no);
-  const { data: allowed } = await sb.from('allowed_students')
-    .select('id')
-    .ilike('sicil_no', cleanSicil)
-    .eq('is_active', true)
-    .maybeSingle();
-
-  if (!allowed) {
+  if (!student || !REQUIRE_ALLOWLIST || !sb) return true;
+  const check = await isSicilAllowed(student.sicil_no);
+  if (!check.allowed) {
     student = null;
+    currentProgress = null;
     localStorage.removeItem('msa_student');
     renderStudentBanner();
-    showToast('Sicil erişim yetkiniz kaldırıldığı için oturum kapatıldı.', true);
+    showToast('Sicil numaranız izinli listede bulunmadığı için oturum kapatıldı.', true);
     return false;
   }
   return true;
@@ -98,83 +120,104 @@ async function verifyStudentStillAllowed() {
 
 async function saveStudentProfile(e) {
   e.preventDefault();
-  if (!initSupabase()) return showToast('Supabase bağlantısı yok.', true);
-
-  const fullName = document.getElementById('st-fullname').value.trim();
+  const sicil_no = normalizeSicil(document.getElementById('st-sicil').value);
   const rank = document.getElementById('st-rank').value.trim();
-  const sicilNo = normalizeSicil(document.getElementById('st-sicil').value);
-  const email = document.getElementById('st-email').value.trim() || null;
-  const phone = document.getElementById('st-phone').value.trim() || null;
-  const bio = document.getElementById('st-bio').value.trim() || null;
-  if (!sicilNo) return showToast('Geçerli bir sicil numarası girin.', true);
+  const full_name = document.getElementById('st-fullname').value.trim();
+  const email = document.getElementById('st-email').value.trim();
+  const phone = document.getElementById('st-phone').value.trim();
+  const bio = document.getElementById('st-bio').value.trim();
 
-  if (REQUIRE_ALLOWLIST) {
-    const { data: allowed } = await sb.from('allowed_students')
-      .select('*')
-      .ilike('sicil_no', sicilNo)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (!allowed) {
-      showToast('Bu sicil numarası henüz izin listesinde değil. İletişim / Başvuru sekmesinden talep gönderebilirsiniz.', true);
-      return;
-    }
-
-    await sb.from('allowed_students').update({
-      full_name: fullName,
-      rank: rank || allowed.rank || null,
-      email: email !== null ? email : allowed.email,
-      phone: phone !== null ? phone : allowed.phone,
-      bio: bio !== null ? bio : allowed.bio
-    }).eq('id', allowed.id);
+  if (!sicil_no || !rank || !full_name) {
+    return showToast('Lütfen Sicil Numarası, Rütbe / Unvan ve Ad Soyad alanlarını doldurun.', true);
   }
 
-  const existing = student && normalizeSicil(student.sicil_no) === sicilNo ? student : {};
-  student = {
-    full_name: fullName,
-    rank: rank || existing.rank || '',
-    sicil_no: sicilNo,
-    email: email !== null ? email : (existing.email || null),
-    phone: phone !== null ? phone : (existing.phone || null),
-    bio: bio !== null ? bio : (existing.bio || null)
-  };
+  const check = await isSicilAllowed(sicil_no);
+  if (check.error) {
+    return showToast('İzin listesi kontrol edilemedi: ' + check.error.message, true);
+  }
+  if (REQUIRE_ALLOWLIST && !check.allowed) {
+    return showToast('Bu sicil numarası sisteme giriş için izinli değil. Yönetici ile görüşün.', true);
+  }
 
-  await sb.from('user_progress').update({
-    full_name: formatDisplayName(student),
-    email: student.email,
-    phone: student.phone,
-    bio: student.bio
-  }).eq('sicil_no', sicilNo);
+  const isFirstLogin = !student || normalizeSicil(student.sicil_no) !== sicil_no;
+  const finalRank = rank || (check.record?.rank || '').trim();
+  const finalName = full_name || (check.record?.full_name || '').trim();
 
+  student = { sicil_no, rank: finalRank, full_name: finalName, email, phone, bio };
   localStorage.setItem('msa_student', JSON.stringify(student));
   renderStudentBanner();
+  prefillContactFormFromStudent();
   closeStudentModal();
-  showToast(`Hoş geldiniz, ${formatDisplayName(student)}!`);
-  notifyTelegram(
-    `🎓 Katılımcı Girişi / Profil Güncelleme\nAd Soyad: ${fullName}` +
-    (rank ? `\nRütbe: ${rank}` : '') +
-    `\nSicil No: ${sicilNo}` +
-    (student.email ? `\nE-posta: ${student.email}` : '') +
-    (student.phone ? `\nTelefon: ${student.phone}` : '') +
-    (student.bio ? `\nNot: ${student.bio}` : '')
-  );
-  if (currentCourse && typeof selectCourse === 'function') {
-    selectCourse(currentCourse.id);
+
+  if (sb && currentCourse && typeof loadCourseProgress === 'function') {
+    await loadCourseProgress();
+    if (typeof renderCourseDetail === 'function') renderCourseDetail();
+    if (typeof renderLessonList === 'function') renderLessonList();
   }
+
+  const fullLabel = [finalRank, finalName].filter(Boolean).join(' ');
+  const tgMsg = isFirstLogin
+    ? `🆕 Ms-Academia Yeni Katılımcı Girişi\nAd Soyad: ${fullLabel}\nSicil No: ${sicil_no}${email ? `\nE-posta: ${email}` : ''}${phone ? `\nTelefon: ${phone}` : ''}`
+    : `✏️ Ms-Academia Katılımcı Profil Güncellemesi\nAd Soyad: ${fullLabel}\nSicil No: ${sicil_no}${email ? `\nE-posta: ${email}` : ''}${phone ? `\nTelefon: ${phone}` : ''}${bio ? `\nNot: ${bio}` : ''}`;
+
+  await notifyTelegram(tgMsg);
+  showToast('Katılımcı bilgileri kaydedildi.');
 }
 
-function prefillContactFormFromStudent() {
-  if (!student) return;
-  const nameEl = document.getElementById('cnt-name');
-  const rankEl = document.getElementById('cnt-rank');
-  const sicilEl = document.getElementById('cnt-sicil');
-  const emailEl = document.getElementById('cnt-email');
-  const phoneEl = document.getElementById('cnt-phone');
-  const bioEl = document.getElementById('cnt-bio');
-  if (nameEl && !nameEl.value) nameEl.value = student.full_name || '';
-  if (rankEl && !rankEl.value) rankEl.value = student.rank || '';
-  if (sicilEl && !sicilEl.value) sicilEl.value = student.sicil_no || '';
-  if (emailEl && !emailEl.value) emailEl.value = student.email || '';
-  if (phoneEl && !phoneEl.value) phoneEl.value = student.phone || '';
-  if (bioEl && !bioEl.value) bioEl.value = student.bio || '';
-}
+async function sendContactQuestion(e) {
+  e.preventDefault();
+
+  const senderName = (document.getElementById('cnt-name')?.value || '').trim();
+  const rank = (document.getElementById('cnt-rank')?.value || '').trim();
+  const sicilNo = normalizeSicil(document.getElementById('cnt-sicil')?.value || '');
+  const bio = (document.getElementById('cnt-bio')?.value || '').trim();
+  const email = (document.getElementById('cnt-email')?.value || '').trim();
+  const phone = (document.getElementById('cnt-phone')?.value || '').trim();
+  const topic = (document.getElementById('cnt-topic')?.value || '').trim();
+  const message = (document.getElementById('cnt-message')?.value || '').trim();
+
+  if (!senderName || !topic || !message) {
+    return showToast('Lütfen zorunlu alanları (Ad Soyad, Konu, Mesaj) doldurun.', true);
+  }
+
+  if (sb) {
+    const payload = {
+      sender_name: senderName,
+      rank: rank || null,
+      sicil_no: sicilNo || null,
+      bio: bio || null,
+      email: email || null,
+      phone: phone || null,
+      topic,
+      message
+    };
+    const { error } = await sb.from('support_messages').insert(payload);
+    if (error) {
+      console.warn('support_messages kayıt uyarısı:', error.message);
+    }
+  }
+
+  const tgText = [
+    '📩 Ms-Academia İletişim / Başvuru Mesajı',
+    `Ad Soyad: ${senderName}`,
+    rank ? `Rütbe: ${rank}` : null,
+    sicilNo ? `Sicil: ${sicilNo}` : null,
+    bio ? `Birim/Görev: ${bio}` : null,
+    email ? `E-posta: ${email}` : null,
+    phone ? `Telefon: ${phone}` : null,
+    `Konu: ${topic}`,
+    `Mesaj: ${message}`
+  ].filter(Boolean).join('\n');
+
+  const sent = await notifyTelegram(tgText);
+  if (sent) {
+    showToast('Mesajınız / başvurunuz Telegram ile iletildi.');
+    e.target.reset();
+    prefillContactFormFromStudent();
+    if (adminUnlocked && typeof loadSupportMessages === 'function') {
+      loadSupportMessages();
+    }
+  } else {
+    showToast('Telegram bildirimi gönderilemedi. Bot ayarlarını kontrol edin.', true);
+  }
+      }
