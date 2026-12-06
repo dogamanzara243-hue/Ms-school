@@ -21,8 +21,7 @@ function renderStudentBanner() {
   const el = document.getElementById('active-student-label');
   const sidebarEl = document.getElementById('sidebar-student-status');
   const topLoginBtn = document.getElementById('btn-student-login-top');
-  const topLogoutBtn = document.getElementById('btn-logout-top');
-  const topCertsBtn = document.getElementById('btn-my-certs-top');
+  const sidebarCertsBtn = document.getElementById('sidebar-my-certs-btn');
   const sidebarLogoutBtn = document.getElementById('sidebar-logout-btn');
 
   if (!el) return;
@@ -33,15 +32,13 @@ function renderStudentBanner() {
     el.innerHTML = `<strong class="text-slate-900">${escapeHtml(displayName)}</strong> (Sicil: ${escapeHtml(student.sicil_no)})${extra ? ` <span class="text-slate-500">• ${escapeHtml(extra)}</span>` : ''}`;
     if (sidebarEl) sidebarEl.textContent = `${displayName} (${student.sicil_no})`;
     if (topLoginBtn) topLoginBtn.textContent = 'Profil / Bilgilerim';
-    topLogoutBtn?.classList.remove('hidden');
-    topCertsBtn?.classList.remove('hidden');
+    sidebarCertsBtn?.classList.remove('hidden');
     sidebarLogoutBtn?.classList.remove('hidden');
   } else {
     el.textContent = 'Henüz giriş yapılmadı';
     if (sidebarEl) sidebarEl.textContent = 'Oturum kapalı';
     if (topLoginBtn) topLoginBtn.textContent = 'Kullanıcı Girişi / Profilim';
-    topLogoutBtn?.classList.add('hidden');
-    topCertsBtn?.classList.add('hidden');
+    sidebarCertsBtn?.classList.add('hidden');
     sidebarLogoutBtn?.classList.add('hidden');
   }
 }
