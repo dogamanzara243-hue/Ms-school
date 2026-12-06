@@ -126,7 +126,20 @@ async function saveSupabaseConfig(e) {
   await bootstrapAppData();
 }
 
+async function syncAdminSessionState() {
+  if (!sb?.auth?.getSession) {
+    adminUnlocked = false;
+    return;
+  }
+  const { data } = await sb.auth.getSession();
+  adminUnlocked = Boolean(data?.session);
+}
+
 async function bootstrapAppData() {
+  if (sb) {
+    await syncAdminSessionState();
+  }
+
   if (typeof renderStudentBanner === 'function') renderStudentBanner();
   if (typeof prefillContactFormFromStudent === 'function') prefillContactFormFromStudent();
   if (typeof renderTelegramStatus === 'function') renderTelegramStatus();
