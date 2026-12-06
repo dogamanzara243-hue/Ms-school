@@ -1,60 +1,53 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cinzel:wght@600;700&display=swap');
-
 body {
   font-family: 'Plus Jakarta Sans', sans-serif;
-  background-color: #f8fafc;
+}
+
+.cert-font-serif {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+.cert-sheet {
+  background: #ffffff;
   color: #0f172a;
 }
 
 .cert-frame {
-  background: #d8d3c8;
-  padding: 16px;
-  border-radius: 8px;
-  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.16);
-}
-
-.cert-sheet {
-  position: relative;
+  border: 6px solid #1e3a8a;
+  outline: 2px solid #d97706;
+  outline-offset: -12px;
   background:
-    radial-gradient(circle at 12% 18%, rgba(120, 108, 86, 0.08), transparent 40%),
-    radial-gradient(circle at 88% 82%, rgba(120, 108, 86, 0.09), transparent 45%),
-    repeating-linear-gradient(45deg, rgba(95, 86, 70, 0.03) 0px, rgba(95, 86, 70, 0.03) 2px, transparent 2px, transparent 10px),
-    #dcd7cc;
-  border: 10px solid #c6bfb0;
-  outline: 2px solid #8f8675;
-  outline-offset: -16px;
-  padding: 32px 40px;
-  color: #2f2c26;
-  aspect-ratio: 1.414 / 1;
-  min-height: 510px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.cert-title {
-  font-family: 'Cinzel', serif;
-  letter-spacing: 0.12em;
+    radial-gradient(circle at top right, rgba(217, 119, 6, 0.08), transparent 45%),
+    radial-gradient(circle at bottom left, rgba(30, 58, 138, 0.07), transparent 45%),
+    #fffdf9;
 }
 
 @media print {
   body * {
     visibility: hidden !important;
   }
-  #printable-cert-area,
-  #printable-cert-area * {
+
+  #certificate-modal,
+  #certificate-modal * {
     visibility: visible !important;
   }
-  #printable-cert-area {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 0;
-    margin: 0;
-    box-shadow: none !important;
+
+  #certificate-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
   }
+
   .no-print {
     display: none !important;
   }
+
+  .cert-sheet {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
   }
+}
