@@ -2,12 +2,9 @@
 // 1. TEMEL YAPILANDIRMA VE YARDIMCI FONKSİYONLAR
 // =========================================================
 
-// 1. SUPABASE AYARLARI
-    const DEFAULT_SB_URL = 'https://ihcsdndxmxafafdqkpap.supabase.co';
-    const DEFAULT_SB_KEY = 'sb_publishable_yOYQ53T5tj9mY9ScnpHCGQ_6Pv-m0tV';
-    
+const DEFAULT_SUPABASE_URL = 'https://ihcsdndxmxafafdqkpap.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_yOYQ53T5tj9mY9ScnpHCGQ_6Pv-m0tV';
 
-// Sadece izinli sicil/T.C. numaralarının girişine izin vermek için true yapın
 const REQUIRE_ALLOWLIST = true;
 
 let sb = null;
@@ -29,7 +26,7 @@ function getSavedSupabaseConfig() {
 
 function initSupabaseClient() {
   const { url, key } = getSavedSupabaseConfig();
-  if (window.supabase && url && key && !url.includes('YOUR-PROJECT')) {
+  if (window.supabase && url && key && !url.includes('YOUR-PROJECT') && !url.includes('PROJE-IDNIZ')) {
     sb = window.supabase.createClient(url, key);
   } else {
     sb = null;
