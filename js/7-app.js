@@ -1,150 +1,129 @@
 // =========================================================
-// 7. SEKME GEÇİŞLERİ, BAŞLANGIÇ YÜKLEMESİ VE YÖNLENDİRME
+// 7. SEKME YÖNLENDİRME, BAĞLANTI AYARLARI VE UYGULAMA BAŞLANGICI
 // =========================================================
 
-let activeView = 'home';
+const MAIN_TABS = ['home', 'catalog', 'my-certs', 'verify', 'contact', 'admin'];
 
-function navigateView(viewName) {
-  const target = String(viewName || 'home').trim();
-  activeView = target;
+function switchTab(tabName) {
+  const target = MAIN_TABS.includes(tabName) ? tabName : 'home';
 
   if (target === 'admin' && !adminUnlocked) {
-    document.getElementById('admin-auth-modal')?.classList.remove('hidden');
+    openAdminLoginModal();
     return;
   }
 
-  const views = [
-    'home',
-    'catalog',
-    'my-certs',
-    'verify',
-    'faq',
-    'contact',
-    'admin'
-  ];
-
-  views.forEach(name => {
-    const el = document.getElementById(`view-${name}`) || document.getElementById(`tab-${name}`);
-    if (el) {
-      el.classList.toggle('hidden', name !== target);
-    }
+  MAIN_TABS.forEach(name => {
+    const sec = document.getElementById(`tab-${name}`);
+    if (sec) sec.classList.toggle('hidden', name !== target);
   });
 
-  document.querySelectorAll('[data-nav-view]').forEach(btn => {
-    const isCurrent = btn.getAttribute('data-nav-view') === target;
+  document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+    const isCurrent = btn.dataset.tab === target;
     btn.classList.toggle('bg-blue-900', isCurrent);
     btn.classList.toggle('text-white', isCurrent);
+    btn.classList.toggle('bg-white', !isCurrent);
+    btn.classList.toggle('text-slate-700', !isCurrent);
   });
 
-  if (target === 'home' || target === 'catalog') {
+  const seoSection = document.getElementById('home-seo-info');
+  if (seoSection) {
+    seoSection.classList.toggle('hidden', target !== 'home' && target !== 'catalog');
+  }
+
+  if (target === 'catalog' || target === 'home') {
+    if (typeof renderCourses === 'function') renderCourses();
     if (typeof renderCategoryChips === 'function') renderCategoryChips();
-    if (typeof renderCoursesGrid === 'function') renderCoursesGrid();
   } else if (target === 'my-certs') {
-    if (typeof loadMyCertificates === 'function') loadMyCertificates();
-  } else if (target === 'faq') {
-    if (typeof loadFaqs === 'function') loadFaqs();
+    if (typeof renderMyCertificates === 'function') renderMyCertificates();
   } else if (target === 'contact') {
-    if (typeof prefillContactFormFromStudent === 'function') prefillContactFormFromStudent();
+    if (typeof prefillSupportFormFromStudent === 'function') prefillSupportFormFromStudent();
     if (typeof renderTelegramStatus === 'function') renderTelegramStatus();
   } else if (target === 'admin') {
-    if (typeof populateAdminCategories === 'function') populateAdminCategories();
-    if (typeof populateAdminCourseSelects === 'function') populateAdminCourseSelects();
-    if (typeof loadAllowedStudents === 'function') loadAllowedStudents();
-    if (typeof loadAdminApplications === 'function') loadAdminApplications();
-    if (typeof loadFaqs === 'function') loadFaqs();
-    const lesSel = document.getElementById('lesson-course-select');
-    if (lesSel?.value && typeof loadAdminLessons === 'function') loadAdminLessons(lesSel.value);
-    const quizSel = document.getElementById('quiz-course-select');
-    if (quizSel?.value && typeof loadAdminQuizQuestions === 'function') loadAdminQuizQuestions(quizSel.value);
-    const repSel = document.getElementById('report-course-select');
-    if (repSel?.value && typeof loadCourseProgressReport === 'function') loadCourseProgressReport(repSel.value);
-  }
-}
-
-function openSupabaseConfigModal() {
-  const { url, key } = typeof getSavedSupabaseConfig === 'function'
-    ? getSavedSupabaseConfig()
-    : { url: '', key: '' };
-
-  const urlInput = document.getElementById('sb-url-input');
-  const keyInput = document.getElementById('sb-key-input');
-  if (urlInput) urlInput.value = url;
-  if (keyInput) keyInput.value = key;
-
-  document.getElementById('supabase-config-modal')?.classList.remove('hidden');
-}
-
-function closeSupabaseConfigModal() {
-  document.getElementById('supabase-config-modal')?.classList.add('hidden');
-}
-
-async function saveSupabaseConfig(e) {
-  if (e && typeof e.preventDefault === 'function') {
-    e.preventDefault();
+    if (typeof refreshAllAdminPanels === 'function') refreshAllAdminPanels();
   }
 
-  const url = (document.getElementById('sb-url-input')?.value || '').trim();
-  const key = (document.getElementById('sb-key-input')?.value || '').trim();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function openConfigModal() {
+  const { url, key } = getSavedSupabaseConfig();
+  const urlEl = document.getElementById('cfg-sb-url');
+  const keyEl = document.getElementById('cfg-sb-key');
+  if (urlEl) urlEl.value = url;
+  if (keyEl) keyEl.value = key;
+  document.getElementById('config-modal')?.classList.remove('hidden');
+}
+
+function closeConfigModal() {
+  document.getElementById('config-modal')?.classList.add('hidden');
+}
+
+async function saveSupabaseConfig(event) {
+  event.preventDefault();
+  const url = (document.getElementById('cfg-sb-url')?.value || '').trim();
+  const key = (document.getElementById('cfg-sb-key')?.value || '').trim();
 
   if (!url || !key) {
-    return showToast('Supabase URL ve anon anahtar zorunludur.', true);
+    showToast('Supabase URL ve Anon Key alanları zorunludur.', true);
+    return;
   }
 
   localStorage.setItem('msa_sb_url', url);
   localStorage.setItem('msa_sb_key', key);
+  initSupabaseClient();
+  closeConfigModal();
+  showToast('Supabase bağlantı ayarları güncellendi.');
 
-  if (typeof initSupabaseClient === 'function') {
-    initSupabaseClient();
-  }
-
-  closeSupabaseConfigModal();
-  showToast('Supabase bağlantı ayarları kaydedildi.');
-  await bootstrapAppData();
+  await Promise.all([
+    typeof loadCategoriesAndCourses === 'function' ? loadCategoriesAndCourses() : Promise.resolve(),
+    typeof loadPublicFaqs === 'function' ? loadPublicFaqs() : Promise.resolve()
+  ]);
+  renderTelegramStatus();
 }
 
-function checkUrlCertificateParam() {
+async function resetSupabaseConfig() {
+  localStorage.removeItem('msa_sb_url');
+  localStorage.removeItem('msa_sb_key');
+  initSupabaseClient();
+  const urlEl = document.getElementById('cfg-sb-url');
+  const keyEl = document.getElementById('cfg-sb-key');
+  if (urlEl) urlEl.value = DEFAULT_SUPABASE_URL;
+  if (keyEl) keyEl.value = DEFAULT_SUPABASE_ANON_KEY;
+  showToast('Varsayılan bağlantı ayarlarına dönüldü.');
+  await loadCategoriesAndCourses();
+}
+
+async function initPortal() {
+  initSupabaseClient();
+  renderStudentBanner();
+  prefillSupportFormFromStudent();
+  renderTelegramStatus();
+
+  if (typeof renderPublicAds === 'function') {
+    renderPublicAds();
+  }
+
+  await checkExistingAdminSession();
+
+  await Promise.all([
+    typeof loadCategoriesAndCourses === 'function' ? loadCategoriesAndCourses() : Promise.resolve(),
+    typeof loadPublicFaqs === 'function' ? loadPublicFaqs() : Promise.resolve()
+  ]);
+
   const params = new URLSearchParams(window.location.search);
-  const certNo = (params.get('cert') || '').trim().toUpperCase();
-  if (!certNo) return;
-
-  navigateView('verify');
-  if (typeof verifyCertificate === 'function') {
-    verifyCertificate(null, certNo);
+  const certParam = params.get('cert');
+  if (certParam) {
+    switchTab('verify');
+    const inp = document.getElementById('verify-cert-input');
+    if (inp) inp.value = certParam;
+    if (typeof verifyCertificate === 'function') {
+      await verifyCertificate(certParam);
+    }
+  } else {
+    switchTab('home');
   }
-}
-
-async function bootstrapAppData() {
-  if (typeof initSupabaseClient === 'function') {
-    initSupabaseClient();
-  }
-  if (typeof renderStudentBanner === 'function') {
-    renderStudentBanner();
-  }
-  if (typeof renderTelegramStatus === 'function') {
-    renderTelegramStatus();
-  }
-  if (typeof verifyStudentStillAllowed === 'function') {
-    await verifyStudentStillAllowed();
-  }
-  if (typeof loadCategoriesAndCourses === 'function') {
-    await loadCategoriesAndCourses();
-  }
-  if (typeof populateAdminCategories === 'function') {
-    populateAdminCategories();
-  }
-  if (typeof populateAdminCourseSelects === 'function') {
-    populateAdminCourseSelects();
-  }
-  if (typeof loadFaqs === 'function') {
-    await loadFaqs();
-  }
-  if (typeof prefillContactFormFromStudent === 'function') {
-    prefillContactFormFromStudent();
-  }
-
-  checkUrlCertificateParam();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  bootstrapAppData();
+  initPortal();
 });
