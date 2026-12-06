@@ -2,9 +2,10 @@
 // 1. TEMEL YAPILANDIRMA VE YARDIMCI FONKSİYONLAR
 // =========================================================
 
-const DEFAULT_SUPABASE_URL = 'https://ihcsdndxmxafafdqkpap.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_yOYQ53T5tj9mY9ScnpHCGQ_6Pv-m0tV';
-
+// 1. SUPABASE AYARLARI
+    const DEFAULT_SB_URL = 'https://ihcsdndxmxafafdqkpap.supabase.co';
+    const DEFAULT_SB_KEY = 'sb_publishable_yOYQ53T5tj9mY9ScnpHCGQ_6Pv-m0tV';
+    
 const REQUIRE_ALLOWLIST = true;
 
 let sb = null;
