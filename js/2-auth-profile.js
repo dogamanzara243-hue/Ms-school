@@ -40,7 +40,7 @@ function renderStudentBanner() {
     el.textContent = 'Henüz giriş yapılmadı';
     if (sidebarEl) sidebarEl.textContent = 'Oturum kapalı';
     if (topLoginBtn) topLoginBtn.textContent = 'Kullanıcı Girişi / Profilim';
-    sidebarCertsBtn?.classList.add('hidden');
+    sidebarCertsBtn?.classList.remove('hidden');
     sidebarLogoutBtn?.classList.add('hidden');
   }
 }
@@ -220,4 +220,4 @@ async function sendContactQuestion(e) {
   } else {
     showToast('Telegram bildirimi gönderilemedi. Bot ayarlarını kontrol edin.', true);
   }
-      }
+    }
